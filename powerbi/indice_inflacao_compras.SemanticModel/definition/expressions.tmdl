@@ -1,0 +1,6 @@
+/// Pasta com os CSVs tratados (dados/tratados). Altere para o caminho do projeto no seu computador.
+expression PastaDados = "C:\Users\gusta\Documents\indice-inflacao-compras\dados\tratados\" meta [IsParameterQuery=true, Type="Text", IsParameterQueryRequired=true]
+	lineageTag: f55de977-1cc2-4494-91e5-5fb6620d8669
+
+	annotation PBI_ResultType = Text
+

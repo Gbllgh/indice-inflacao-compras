@@ -1,0 +1,781 @@
+// =====================================================================
+// medidas.dax
+// Tabela Calendário e medidas do modelo "Índice de Inflação de Compras".
+// Todas as medidas ficam numa tabela vazia chamada "_Medidas".
+// Os resultados devem bater com dados/tratados/gabarito/.
+// =====================================================================
+
+
+// ---------------------------------------------------------------------
+// TABELA CALCULADA: Calendario
+// Modelagem > Nova tabela. Depois: marcar como tabela de datas (coluna Data)
+// e relacionar Calendario[Data] 1 -> * fato_compras[data_compra].
+// ---------------------------------------------------------------------
+Calendario =
+VAR Datas =
+    SELECTCOLUMNS (
+        CALENDAR ( DATE ( 2022, 1, 1 ), DATE ( 2026, 12, 31 ) ),
+        "Data", [Date]
+    )
+RETURN
+    ADDCOLUMNS (
+        Datas,
+        "Ano", YEAR ( [Data] ),
+        "Trimestre", "T" & QUARTER ( [Data] ),
+        "Ano Trimestre", YEAR ( [Data] ) & " T" & QUARTER ( [Data] ),
+        "Ano Trimestre Ordem", YEAR ( [Data] ) * 10 + QUARTER ( [Data] ),
+        "Mes Num", MONTH ( [Data] ),
+        "Mes", FORMAT ( [Data], "mmm" ),
+        "Inicio Mes", DATE ( YEAR ( [Data] ), MONTH ( [Data] ), 1 )
+    )
+// Em "Ano Trimestre", use "Classificar por coluna" = "Ano Trimestre Ordem".
+
+
+// ---------------------------------------------------------------------
+// MEDIDAS BÁSICAS
+// ---------------------------------------------------------------------
+
+Valor Comprado =
+SUM ( fato_compras[valor_total] )
+
+Quantidade =
+SUM ( fato_compras[quantidade] )
+
+Compras (registros) =
+COUNTROWS ( fato_compras )
+
+// Preço médio ponderado pela quantidade.
+// Só faz sentido no nível de produto (SKU): somar quantidades de
+// produtos diferentes (ex.: kg de café + litros de água) não tem significado.
+PMP =
+IF (
+    HASONEVALUE ( dim_produto[sku] ),
+    DIVIDE ( [Valor Comprado], [Quantidade] )
+)
+
+
+// ---------------------------------------------------------------------
+// ANO-BASE (2022 = 100)
+// ---------------------------------------------------------------------
+
+Ano Base =
+2022
+
+// PMP do produto no ano-base, ignorando o período filtrado no visual
+PMP Base =
+VAR AnoBase = [Ano Base]
+RETURN
+    CALCULATE (
+        [PMP],
+        REMOVEFILTERS ( Calendario ),
+        Calendario[Ano] = AnoBase
+    )
+
+// Peso de cada produto no índice = quanto se gastou com ele no ano-base
+Gasto Base =
+VAR AnoBase = [Ano Base]
+RETURN
+    CALCULATE (
+        [Valor Comprado],
+        REMOVEFILTERS ( Calendario ),
+        Calendario[Ano] = AnoBase
+    )
+
+
+// ---------------------------------------------------------------------
+// ÍNDICE DE PREÇOS DA CESTA (Laspeyres de base fixa)
+// Para cada produto: PMP do período / PMP do ano-base.
+// A média é ponderada pelo gasto do ano-base. Entram só os produtos
+// comprados no período E no ano-base (cesta pareada).
+// ---------------------------------------------------------------------
+Indice de Preco =
+VAR Produtos =
+    ADDCOLUMNS (
+        VALUES ( dim_produto[sku] ),
+        "@PMP", [PMP],
+        "@PMPBase", [PMP Base],
+        "@Peso", [Gasto Base]
+    )
+VAR Pareados =
+    FILTER ( Produtos, NOT ISBLANK ( [@PMP] ) && NOT ISBLANK ( [@PMPBase] ) )
+VAR SomaPonderada =
+    SUMX ( Pareados, [@Peso] * DIVIDE ( [@PMP], [@PMPBase] ) )
+VAR SomaPesos =
+    SUMX ( Pareados, [@Peso] )
+RETURN
+    DIVIDE ( SomaPonderada, SomaPesos ) * 100
+
+Inflacao Acumulada =
+DIVIDE ( [Indice de Preco], 100 ) - 1
+
+// Quantos produtos entraram no cálculo do índice (transparência)
+Produtos no Indice =
+COUNTROWS (
+    FILTER (
+        VALUES ( dim_produto[sku] ),
+        NOT ISBLANK ( [PMP] ) && NOT ISBLANK ( [PMP Base] )
+    )
+)
+
+
+// ---------------------------------------------------------------------
+// COMPARAÇÃO COM O IPCA (média do ano-base = 100)
+// dim_ipca fica SEM relacionamento: o filtro de meses é aplicado via TREATAS
+// ---------------------------------------------------------------------
+IPCA Indice =
+VAR AnoBase = [Ano Base]
+VAR MesesNoContexto =
+    VALUES ( Calendario[Inicio Mes] )
+VAR IpcaPeriodo =
+    CALCULATE (
+        AVERAGE ( dim_ipca[ipca_numero_indice] ),
+        TREATAS ( MesesNoContexto, dim_ipca[mes] )
+    )
+VAR IpcaBase =
+    CALCULATE (
+        AVERAGE ( dim_ipca[ipca_numero_indice] ),
+        FILTER ( ALL ( dim_ipca ), YEAR ( dim_ipca[mes] ) = AnoBase )
+    )
+RETURN
+    DIVIDE ( IpcaPeriodo, IpcaBase ) * 100
+
+Inflacao Cesta vs IPCA (p.p.) =
+[Indice de Preco] - [IPCA Indice]
+
+
+// ---------------------------------------------------------------------
+// EFEITO PREÇO (período atual vs mesmo período do ano anterior)
+// Quanto a mais (ou a menos) se pagou só por causa da mudança de preço,
+// mantendo as quantidades compradas no período atual.
+// ---------------------------------------------------------------------
+PMP Ano Anterior =
+CALCULATE ( [PMP], SAMEPERIODLASTYEAR ( Calendario[Data] ) )
+
+Efeito Preco =
+VAR Produtos =
+    ADDCOLUMNS (
+        VALUES ( dim_produto[sku] ),
+        "@PMP", [PMP],
+        "@PMPAnt", [PMP Ano Anterior],
+        "@Qtd", [Quantidade]
+    )
+VAR Pareados =
+    FILTER ( Produtos, NOT ISBLANK ( [@PMP] ) && NOT ISBLANK ( [@PMPAnt] ) )
+RETURN
+    SUMX ( Pareados, ( [@PMP] - [@PMPAnt] ) * [@Qtd] )
+
+Variacao de Preco vs Ano Anterior =
+VAR Produtos =
+    ADDCOLUMNS (
+        VALUES ( dim_produto[sku] ),
+        "@PMP", [PMP],
+        "@PMPAnt", [PMP Ano Anterior],
+        "@Qtd", [Quantidade]
+    )
+VAR Pareados =
+    FILTER ( Produtos, NOT ISBLANK ( [@PMP] ) && NOT ISBLANK ( [@PMPAnt] ) )
+VAR ValorAPrecosAnteriores =
+    SUMX ( Pareados, [@PMPAnt] * [@Qtd] )
+RETURN
+    DIVIDE ( [Efeito Preco], ValorAPrecosAnteriores )
+
+
+// ---------------------------------------------------------------------
+// DESVIO VS MÉDIA MÓVEL DE 12 MESES (alerta de compra cara)
+// Compara o PMP do período com o PMP dos 12 meses que terminam nele.
+// ---------------------------------------------------------------------
+PMP 12M =
+CALCULATE (
+    [PMP],
+    DATESINPERIOD ( Calendario[Data], MAX ( Calendario[Data] ), -12, MONTH )
+)
+
+// Em meses sem compra o PMP é vazio: retorna vazio em vez de -100%
+Desvio vs Media 12M =
+VAR PmpPeriodo = [PMP]
+RETURN
+    IF (
+        NOT ISBLANK ( PmpPeriodo ),
+        DIVIDE ( PmpPeriodo, [PMP 12M] ) - 1
+    )
+
+
+// ---------------------------------------------------------------------
+// INDICADORES DE APOIO AOS VISUAIS
+// Usados nos cartões, no filtro dos 10 maiores e na tabela de fornecedores.
+// ---------------------------------------------------------------------
+
+// IPCA acumulado em relação à média do ano-base, na mesma escala da Inflacao Acumulada.
+IPCA Acumulado =
+DIVIDE ( [IPCA Indice], 100 ) - 1
+
+// Soma do efeito preço só dos produtos que encareceram.
+Efeito Altas =
+SUMX ( VALUES ( dim_produto[sku] ), MAX ( [Efeito Preco], 0 ) )
+
+// Soma do efeito preço só dos produtos que baratearam.
+Efeito Quedas =
+SUMX ( VALUES ( dim_produto[sku] ), MIN ( [Efeito Preco], 0 ) )
+
+// Valor absoluto do efeito preço, para o filtro dos 10 maiores.
+Efeito Preco Abs =
+ABS ( [Efeito Preco] )
+
+// Desvio vs média de 12 meses, só no último mês com compra.
+Desvio Ultimo Mes =
+VAR UltimaData = MAX ( fato_compras[data_compra] )
+VAR Mes = DATE ( YEAR ( UltimaData ), MONTH ( UltimaData ), 1 )
+RETURN
+    CALCULATE (
+        [Desvio vs Media 12M],
+        REMOVEFILTERS ( Calendario ),
+        Calendario[Inicio Mes] = Mes
+    )
+
+// PMP do fornecedor comparado ao PMP do produto entre todos os fornecedores.
+PMP vs Media do Produto =
+VAR Media =
+    CALCULATE ( [PMP], REMOVEFILTERS ( dim_fornecedor ) )
+RETURN
+    IF ( NOT ISBLANK ( [PMP] ), DIVIDE ( [PMP], Media ) - 1 )
+
+
+// ---------------------------------------------------------------------
+// CORES PELO SINAL
+// Formatação condicional > Valor do campo. Verde #0B7A75, laranja #C2501E, cinza #7C8894.
+// ---------------------------------------------------------------------
+
+// Azul na categoria de maior gasto, cinza nas demais.
+Cor Destaque Categoria =
+VAR Maior =
+    MAXX ( ALLSELECTED ( dim_produto[categoria] ), [Valor Comprado] )
+RETURN
+    IF ( [Valor Comprado] = Maior, "#1F3A5F", "#A9B6C4" )
+
+// Verde se a inflação acumulada é negativa, laranja se é positiva, cinza se é zero (ano-base).
+Cor Inflacao =
+VAR Valor = [Inflacao Acumulada]
+RETURN
+    SWITCH (
+        TRUE (),
+        Valor < 0, "#0B7A75",
+        Valor > 0, "#C2501E",
+        "#7C8894"
+    )
+
+// Verde se a cesta está abaixo do IPCA, laranja se está acima, cinza se é igual.
+Cor Diferenca IPCA =
+VAR Valor = ROUND ( [Inflacao Cesta vs IPCA (p.p.)], 1 )
+RETURN
+    SWITCH (
+        TRUE (),
+        Valor < 0, "#0B7A75",
+        Valor > 0, "#C2501E",
+        "#7C8894"
+    )
+
+// Verde se o efeito preço é negativo, laranja se é positivo, cinza se é zero ou vazio.
+Cor Efeito Preco =
+VAR Valor = [Efeito Preco]
+RETURN
+    SWITCH (
+        TRUE (),
+        Valor < 0, "#0B7A75",
+        Valor > 0, "#C2501E",
+        "#7C8894"
+    )
+
+// Verde se o preço caiu vs. ano anterior, laranja se subiu, cinza se ficou igual ou não há comparação.
+Cor Variacao =
+VAR Valor = ROUND ( [Variacao de Preco vs Ano Anterior], 3 )
+RETURN
+    SWITCH (
+        TRUE (),
+        Valor < 0, "#0B7A75",
+        Valor > 0, "#C2501E",
+        "#7C8894"
+    )
+
+// Verde se o último mês ficou abaixo da média de 12 meses, laranja se ficou acima, cinza se igual.
+Cor Desvio Ultimo Mes =
+VAR Valor = ROUND ( [Desvio Ultimo Mes], 3 )
+RETURN
+    SWITCH (
+        TRUE (),
+        Valor < 0, "#0B7A75",
+        Valor > 0, "#C2501E",
+        "#7C8894"
+    )
+
+// Verde se o fornecedor cobra menos que a média do produto, laranja se cobra mais, cinza se igual.
+Cor PMP vs Media =
+VAR Valor = ROUND ( [PMP vs Media do Produto], 3 )
+RETURN
+    SWITCH (
+        TRUE (),
+        Valor < 0, "#0B7A75",
+        Valor > 0, "#C2501E",
+        "#7C8894"
+    )
+
+
+// ---------------------------------------------------------------------
+// TEXTOS AUXILIARES
+// Ficam ocultos no modelo. Os títulos e as legendas dependem deles: crie antes.
+// ---------------------------------------------------------------------
+
+// Auxiliar das legendas: ano ou anos selecionados, em texto.
+Txt Periodo =
+VAR Primeiro = MIN ( Calendario[Ano] )
+VAR Ultimo = MAX ( Calendario[Ano] )
+VAR Qtd = COUNTROWS ( VALUES ( Calendario[Ano] ) )
+RETURN
+    SWITCH (
+        TRUE (),
+        Qtd = 1, "" & Primeiro,
+        Qtd = Ultimo - Primeiro + 1, Primeiro & " a " & Ultimo,
+        CONCATENATEX ( VALUES ( Calendario[Ano] ), Calendario[Ano], ", ", Calendario[Ano], ASC )
+    )
+
+// Auxiliar das legendas: nome da categoria filtrada, 'seleção' se houver mais de uma, 'cesta' sem filtro.
+Txt Recorte =
+VAR Qtd = COUNTROWS ( VALUES ( dim_produto[categoria] ) )
+VAR Total = COUNTROWS ( ALL ( dim_produto[categoria] ) )
+RETURN
+    SWITCH (
+        TRUE (),
+        NOT ISFILTERED ( dim_produto[categoria] ) || Qtd = Total, "cesta",
+        Qtd = 1, SELECTEDVALUE ( dim_produto[categoria] ),
+        "seleção"
+    )
+
+
+// ---------------------------------------------------------------------
+// RÓTULOS NA PONTA DAS LINHAS
+// Rótulos de dados > Valor > Campo.
+// ---------------------------------------------------------------------
+
+// Índice só no último trimestre com compra; vazio nos demais pontos da linha.
+Rotulo Ponta Cesta =
+VAR UltimaData =
+    CALCULATE ( MAX ( fato_compras[data_compra] ), REMOVEFILTERS ( Calendario ) )
+RETURN
+    IF (
+        MIN ( Calendario[Data] ) <= UltimaData && MAX ( Calendario[Data] ) >= UltimaData,
+        [Indice de Preco]
+    )
+
+Rotulo Ponta IPCA =
+VAR UltimaData =
+    CALCULATE ( MAX ( fato_compras[data_compra] ), REMOVEFILTERS ( Calendario ) )
+RETURN
+    IF (
+        MIN ( Calendario[Data] ) <= UltimaData && MAX ( Calendario[Data] ) >= UltimaData,
+        [IPCA Indice]
+    )
+
+// PMP só no último mês com compra; vazio nos demais pontos da linha.
+Rotulo Ponta PMP =
+VAR UltimaData =
+    CALCULATE ( MAX ( fato_compras[data_compra] ), REMOVEFILTERS ( Calendario ) )
+RETURN
+    IF (
+        MIN ( Calendario[Data] ) <= UltimaData && MAX ( Calendario[Data] ) >= UltimaData,
+        [PMP]
+    )
+
+Rotulo Ponta PMP 12M =
+VAR UltimaData =
+    CALCULATE ( MAX ( fato_compras[data_compra] ), REMOVEFILTERS ( Calendario ) )
+RETURN
+    IF (
+        MIN ( Calendario[Data] ) <= UltimaData && MAX ( Calendario[Data] ) >= UltimaData,
+        [PMP 12M]
+    )
+
+
+// ---------------------------------------------------------------------
+// LEGENDAS DOS CARTÕES
+// Rótulo de referência de cada cartão. Mudam com o ano e a categoria.
+// ---------------------------------------------------------------------
+
+Leg Inflacao Cesta =
+VAR Ano = SELECTEDVALUE ( Calendario[Ano] )
+VAR Base = [Ano Base]
+VAR Anterior =
+    CALCULATE ( [Indice de Preco], REMOVEFILTERS ( Calendario ), Calendario[Ano] = Ano - 1 )
+RETURN
+    SWITCH (
+        TRUE (),
+        ISBLANK ( [Indice de Preco] ), "sem compras comparáveis",
+        ISBLANK ( Ano ), [Txt Periodo] & " vs. média de " & Base,
+        Ano = Base, "ano-base da comparação",
+        "vs. média de " & Base
+            & IF (
+                Ano - 1 <> Base && NOT ISBLANK ( Anterior ),
+                " · em " & ( Ano - 1 ) & ": " & FORMAT ( Anterior / 100 - 1, "+0.0%;-0.0%;0.0%", "pt-BR" )
+            )
+    )
+
+Leg IPCA =
+VAR Ano = SELECTEDVALUE ( Calendario[Ano] )
+VAR Base = [Ano Base]
+VAR Anterior =
+    CALCULATE ( [IPCA Indice], REMOVEFILTERS ( Calendario ), Calendario[Ano] = Ano - 1 )
+RETURN
+    SWITCH (
+        TRUE (),
+        ISBLANK ( [IPCA Indice] ), "IPCA ainda não disponível",
+        ISBLANK ( Ano ), [Txt Periodo] & " vs. média de " & Base,
+        Ano = Base, "ano-base da comparação",
+        "vs. média de " & Base
+            & IF (
+                Ano - 1 <> Base && NOT ISBLANK ( Anterior ),
+                " · em " & ( Ano - 1 ) & ": " & FORMAT ( Anterior / 100 - 1, "+0.0%;-0.0%;0.0%", "pt-BR" )
+            )
+    )
+
+Leg Diferenca IPCA =
+VAR Ano = SELECTEDVALUE ( Calendario[Ano] )
+VAR Base = [Ano Base]
+VAR Atual = ROUND ( [Inflacao Cesta vs IPCA (p.p.)], 1 )
+VAR IndiceAnterior =
+    CALCULATE ( [Indice de Preco], REMOVEFILTERS ( Calendario ), Calendario[Ano] = Ano - 1 )
+VAR DiferencaAnterior =
+    CALCULATE ( [Inflacao Cesta vs IPCA (p.p.)], REMOVEFILTERS ( Calendario ), Calendario[Ano] = Ano - 1 )
+VAR Situacao =
+    SWITCH ( TRUE (), Atual < 0, "abaixo do IPCA", Atual > 0, "acima do IPCA", "igual ao IPCA" )
+RETURN
+    SWITCH (
+        TRUE (),
+        ISBLANK ( [Indice de Preco] ), "sem compras comparáveis",
+        ISBLANK ( Ano ), Situacao & " em " & [Txt Periodo],
+        Ano = Base, "ano-base da comparação",
+        Situacao
+            & IF (
+                Ano - 1 <> Base && NOT ISBLANK ( IndiceAnterior ),
+                " · em " & ( Ano - 1 ) & ": " & FORMAT ( DiferencaAnterior, "+0.0;-0.0;0.0", "pt-BR" ) & " p.p."
+            )
+    )
+
+// Período com dados e valor dos mesmos meses do ano anterior.
+Leg Valor Comprado =
+VAR Ano = SELECTEDVALUE ( Calendario[Ano] )
+VAR Inicio =
+    CALCULATE ( MIN ( fato_compras[data_compra] ), REMOVEFILTERS ( dim_produto ) )
+VAR Fim =
+    CALCULATE ( MAX ( fato_compras[data_compra] ), REMOVEFILTERS ( dim_produto ) )
+VAR InicioAnterior = DATE ( Ano - 1, MONTH ( Inicio ), 1 )
+VAR FimAnterior = EOMONTH ( DATE ( Ano - 1, MONTH ( Fim ), 1 ), 0 )
+VAR Anterior =
+    IF (
+        NOT ISBLANK ( Ano ),
+        CALCULATE (
+            [Valor Comprado],
+            REMOVEFILTERS ( Calendario ),
+            Calendario[Data] >= InicioAnterior && Calendario[Data] <= FimAnterior
+        )
+    )
+VAR ValorAnterior =
+    "R$ " & IF (
+        Anterior >= 999500,
+        FORMAT ( Anterior / 1000000, "#,0.0", "pt-BR" ) & " Mi",
+        FORMAT ( Anterior / 1000, "#,0", "pt-BR" ) & " mil"
+    )
+RETURN
+    SWITCH (
+        TRUE (),
+        ISBLANK ( [Valor Comprado] ), "sem compras no período",
+        ISBLANK ( Ano ),
+            FORMAT ( Inicio, "mmm/yyyy", "pt-BR" ) & " a " & FORMAT ( Fim, "mmm/yyyy", "pt-BR" ),
+        FORMAT ( Inicio, "mmm", "pt-BR" ) & " a " & FORMAT ( Fim, "mmm", "pt-BR" )
+            & IF ( NOT ISBLANK ( Anterior ), ", vs. " & ValorAnterior & " em " & ( Ano - 1 ) )
+    )
+
+Leg Efeito Preco =
+VAR Ano = SELECTEDVALUE ( Calendario[Ano] )
+RETURN
+    SWITCH (
+        TRUE (),
+        ISBLANK ( Ano ), "selecione um único ano",
+        ISBLANK ( [Efeito Preco] ), "sem ano anterior para comparar",
+        "impacto da mudança de preço vs. " & ( Ano - 1 )
+    )
+
+Leg Variacao de Preco =
+VAR Ano = SELECTEDVALUE ( Calendario[Ano] )
+VAR Anterior =
+    CALCULATE ( [Variacao de Preco vs Ano Anterior], REMOVEFILTERS ( Calendario ), Calendario[Ano] = Ano - 1 )
+RETURN
+    SWITCH (
+        TRUE (),
+        ISBLANK ( Ano ), "selecione um único ano",
+        ISBLANK ( [Efeito Preco] ), "sem ano anterior para comparar",
+        "vs. " & ( Ano - 1 )
+            & IF ( NOT ISBLANK ( Anterior ), " · em " & ( Ano - 1 ) & ": " & FORMAT ( Anterior, "+0.0%;-0.0%;0.0%", "pt-BR" ) )
+    )
+
+Leg Produtos em Alta =
+VAR Produtos =
+    FILTER ( ADDCOLUMNS ( VALUES ( dim_produto[sku] ), "@Efeito", [Efeito Preco] ), NOT ISBLANK ( [@Efeito] ) )
+VAR Total = COUNTROWS ( Produtos )
+VAR Qtd = COUNTROWS ( FILTER ( Produtos, [@Efeito] > 0 ) ) + 0
+RETURN
+    SWITCH (
+        TRUE (),
+        ISBLANK ( SELECTEDVALUE ( Calendario[Ano] ) ), "selecione um único ano",
+        ISBLANK ( Total ), "sem ano anterior para comparar",
+        Qtd & " de " & Total & IF ( Total = 1, " produto", " produtos" )
+    )
+
+Leg Produtos em Queda =
+VAR Produtos =
+    FILTER ( ADDCOLUMNS ( VALUES ( dim_produto[sku] ), "@Efeito", [Efeito Preco] ), NOT ISBLANK ( [@Efeito] ) )
+VAR Total = COUNTROWS ( Produtos )
+VAR Qtd = COUNTROWS ( FILTER ( Produtos, [@Efeito] < 0 ) ) + 0
+RETURN
+    SWITCH (
+        TRUE (),
+        ISBLANK ( SELECTEDVALUE ( Calendario[Ano] ) ), "selecione um único ano",
+        ISBLANK ( Total ), "sem ano anterior para comparar",
+        Qtd & " de " & Total & IF ( Total = 1, " produto", " produtos" )
+    )
+
+Leg PMP =
+VAR Ano = SELECTEDVALUE ( Calendario[Ano] )
+VAR Anterior = [PMP Ano Anterior]
+RETURN
+    SWITCH (
+        TRUE (),
+        NOT HASONEVALUE ( dim_produto[sku] ), "selecione um produto",
+        ISBLANK ( [PMP] ), "sem compras no período",
+        ISBLANK ( Ano ), "média ponderada de " & [Txt Periodo],
+        ISBLANK ( Anterior ), "sem compras no ano anterior",
+        FORMAT ( DIVIDE ( [PMP], Anterior ) - 1, "+0.0%;-0.0%;0.0%", "pt-BR" ) & " vs. " & ( Ano - 1 )
+            & " (R$ " & FORMAT ( Anterior, "#,0.00", "pt-BR" ) & ")"
+    )
+
+Leg PMP Base =
+VAR Base = [Ano Base]
+VAR Variacao = DIVIDE ( [PMP], [PMP Base] ) - 1
+RETURN
+    SWITCH (
+        TRUE (),
+        NOT HASONEVALUE ( dim_produto[sku] ), "selecione um produto",
+        ISBLANK ( [PMP Base] ), "sem compras em " & Base,
+        "média de " & Base
+            & IF (
+                SELECTEDVALUE ( Calendario[Ano] ) <> Base && NOT ISBLANK ( [PMP] ),
+                " · " & FORMAT ( Variacao, "+0.0%;-0.0%;0.0%", "pt-BR" )
+                    & IF ( HASONEVALUE ( Calendario[Ano] ), " até ", " na média de " ) & [Txt Periodo]
+            )
+    )
+
+Leg Desvio Ultimo Mes =
+VAR UltimaData = MAX ( fato_compras[data_compra] )
+VAR Mes = DATE ( YEAR ( UltimaData ), MONTH ( UltimaData ), 1 )
+VAR PmpMes =
+    CALCULATE ( [PMP], REMOVEFILTERS ( Calendario ), Calendario[Inicio Mes] = Mes )
+VAR Media =
+    CALCULATE ( [PMP 12M], REMOVEFILTERS ( Calendario ), Calendario[Inicio Mes] = Mes )
+RETURN
+    SWITCH (
+        TRUE (),
+        NOT HASONEVALUE ( dim_produto[sku] ), "selecione um produto",
+        ISBLANK ( PmpMes ), "sem compras no período",
+        FORMAT ( Mes, "mmm/yyyy", "pt-BR" ) & ": R$ " & FORMAT ( PmpMes, "#,0.00", "pt-BR" )
+            & " vs. R$ " & FORMAT ( Media, "#,0.00", "pt-BR" )
+    )
+
+Leg Volume =
+VAR Compras = [Compras (registros)]
+RETURN
+    IF (
+        ISBLANK ( Compras ),
+        "sem compras no período",
+        "unidades, em " & FORMAT ( Compras, "#,0", "pt-BR" ) & IF ( Compras = 1, " compra", " compras" )
+    )
+
+
+// ---------------------------------------------------------------------
+// TÍTULOS E SUBTÍTULOS
+// A conclusão de cada página, calculada conforme os filtros.
+// ---------------------------------------------------------------------
+
+// Conclusão da página 1, pela média do período filtrado (o trimestre oscila demais para sustentar a conclusão). Variação abaixo de 1% = estável.
+Titulo Pagina 1 =
+VAR Base = [Ano Base]
+VAR Recorte = [Txt Recorte]
+VAR Inicio =
+    SWITCH ( Recorte, "cesta", "P", "seleção", "Categorias selecionadas: p", Recorte & ": p" ) & "reços de compra "
+VAR Indice = [Indice de Preco]
+VAR Ipca = [IPCA Indice]
+VAR Variacao = Indice - 100
+VAR Diferenca = ROUND ( Indice - Ipca, 1 )
+VAR ComIpca = IF ( Ipca > 101, ", enquanto o IPCA subiu" )
+RETURN
+    SWITCH (
+        TRUE (),
+        ISBLANK ( Indice ), "Sem compras comparáveis no período selecionado",
+        SELECTEDVALUE ( Calendario[Ano] ) = Base, Base & " é o ano-base da comparação",
+        ABS ( Variacao ) < 1, Inicio & "ficaram praticamente estáveis desde " & Base & ComIpca,
+        Variacao < 0, Inicio & "caíram desde " & Base & ComIpca,
+        Diferenca < 0, Inicio & "subiram menos que o IPCA desde " & Base,
+        Diferenca > 0, Inicio & "subiram mais que o IPCA desde " & Base,
+        Inicio & "subiram o mesmo que o IPCA desde " & Base
+    )
+
+Subtitulo Pagina 1 =
+VAR Mascara = "+0.0%;-0.0%;0.0%"
+RETURN
+    IF (
+        NOT ISBLANK ( [Indice de Preco] ),
+        IF (
+            SELECTEDVALUE ( Calendario[Ano] ) = [Ano Base],
+            "Os outros anos são comparados com a média de " & [Ano Base] & ".",
+            "Média de " & [Txt Periodo] & " vs. média de " & [Ano Base]
+                & ": " & [Txt Recorte] & " " & FORMAT ( [Inflacao Acumulada], Mascara, "pt-BR" )
+                & ", IPCA " & FORMAT ( [IPCA Acumulado], Mascara, "pt-BR" )
+                & ". Os trimestres oscilam mais: use-os só como tendência."
+        )
+    )
+
+// Conclusão da página 2 pela variação percentual vs. ano anterior. Variação abaixo de 1% = estável.
+Titulo Pagina 2 =
+VAR Ano = SELECTEDVALUE ( Calendario[Ano] )
+VAR Recorte = [Txt Recorte]
+VAR Inicio =
+    SWITCH ( Recorte, "cesta", "P", "seleção", "Categorias selecionadas: p", Recorte & ": p" ) & "reços "
+VAR Variacao = [Variacao de Preco vs Ano Anterior]
+RETURN
+    SWITCH (
+        TRUE (),
+        ISBLANK ( Ano ), "Selecione um único ano para comparar com o anterior",
+        ISBLANK ( Variacao ), "Não há ano anterior para comparar com " & Ano,
+        ABS ( Variacao ) < 0.01,
+            Inicio & "ficaram praticamente estáveis em " & Ano & " (" & FORMAT ( Variacao, "+0.0%;-0.0%;0.0%", "pt-BR" ) & " vs. " & ( Ano - 1 ) & ")",
+        Inicio & IF ( Variacao > 0, "subiram ", "caíram " ) & FORMAT ( ABS ( Variacao ), "0.0%", "pt-BR" )
+            & " em " & Ano & ", em relação a " & ( Ano - 1 )
+    )
+
+Subtitulo Pagina 2 =
+VAR Ano = SELECTEDVALUE ( Calendario[Ano] )
+VAR Produtos =
+    FILTER (
+        ADDCOLUMNS ( VALUES ( dim_produto[Produto Curto] ), "@Efeito", [Efeito Preco] ),
+        NOT ISBLANK ( [@Efeito] )
+    )
+VAR Alta = TOPN ( 1, FILTER ( Produtos, [@Efeito] > 0 ), [@Efeito], DESC )
+VAR Queda = TOPN ( 1, FILTER ( Produtos, [@Efeito] < 0 ), [@Efeito], ASC )
+VAR ValorAlta = MAXX ( Alta, [@Efeito] )
+VAR ValorQueda = ABS ( MAXX ( Queda, [@Efeito] ) )
+VAR TextoAlta =
+    IF (
+        NOT ISEMPTY ( Alta ),
+        "Maior alta: " & MAXX ( Alta, dim_produto[Produto Curto] ) & " (+R$ "
+            & IF ( ValorAlta >= 999500, FORMAT ( ValorAlta / 1000000, "#,0.0", "pt-BR" ) & " milhões", FORMAT ( ValorAlta / 1000, "#,0", "pt-BR" ) & " mil" )
+            & "). "
+    )
+VAR TextoQueda =
+    IF (
+        NOT ISEMPTY ( Queda ),
+        "Maior queda: " & MAXX ( Queda, dim_produto[Produto Curto] ) & " (-R$ "
+            & IF ( ValorQueda >= 999500, FORMAT ( ValorQueda / 1000000, "#,0.0", "pt-BR" ) & " milhões", FORMAT ( ValorQueda / 1000, "#,0", "pt-BR" ) & " mil" )
+            & ")."
+    )
+RETURN
+    IF ( NOT ISBLANK ( Ano ), TextoAlta & TextoQueda )
+
+Titulo Pagina 3 =
+VAR Ano = SELECTEDVALUE ( Calendario[Ano] )
+VAR Base = [Ano Base]
+VAR Produto = SELECTEDVALUE ( dim_produto[Produto Curto] )
+VAR Atual = [PMP]
+VAR Variacao = ROUND ( DIVIDE ( Atual, [PMP Base] ) - 1, 3 )
+VAR Preco =
+    Produto & ": R$ " & FORMAT ( Atual, "#,0.00", "pt-BR" )
+        & IF ( ISBLANK ( Ano ), " na média de ", " em " ) & [Txt Periodo]
+RETURN
+    SWITCH (
+        TRUE (),
+        NOT HASONEVALUE ( dim_produto[sku] ), "Selecione um produto",
+        ISBLANK ( Atual ), Produto & ": sem compras em " & [Txt Periodo],
+        Ano = Base || ISBLANK ( [PMP Base] ), Preco,
+        Variacao = 0, Preco & ", mesmo preço de " & Base,
+        Preco & ", " & FORMAT ( ABS ( Variacao ), "0.0%", "pt-BR" )
+            & IF ( Variacao > 0, " mais caro", " mais barato" ) & " que em " & Base
+    )
+
+Subtitulo Pagina 3 =
+VAR UltimaData = MAX ( fato_compras[data_compra] )
+VAR Mes = DATE ( YEAR ( UltimaData ), MONTH ( UltimaData ), 1 )
+VAR Desvio = [Desvio Ultimo Mes]
+RETURN
+    IF (
+        HASONEVALUE ( dim_produto[sku] ) && NOT ISBLANK ( Desvio ),
+        "Em " & FORMAT ( Mes, "mmm/yyyy", "pt-BR" ) & ", o preço ficou "
+            & IF (
+                ROUND ( Desvio, 3 ) = 0,
+                "igual à média móvel de 12 meses.",
+                FORMAT ( ABS ( Desvio ), "0.0%", "pt-BR" )
+                    & IF ( Desvio > 0, " acima", " abaixo" ) & " da média móvel de 12 meses."
+            )
+    )
+
+Subtitulo Fornecedores =
+VAR Qtd =
+    COUNTROWS ( SUMMARIZE ( fato_compras, dim_fornecedor[fornecedor] ) )
+RETURN
+    IF (
+        NOT ISBLANK ( [PMP] ),
+        FORMAT ( Qtd, "#,0", "pt-BR" ) & IF ( Qtd = 1, " fornecedor em ", " fornecedores em " ) & [Txt Periodo]
+            & IF ( Qtd = 1, ", comparado", ", comparados" ) & " ao PMP do produto (R$ " & FORMAT ( [PMP], "#,0.00", "pt-BR" ) & ")"
+    )
+
+
+// ---------------------------------------------------------------------
+// COLUNA CALCULADA: Produto Curto (tabela dim_produto)
+// Encurta os nomes do catálogo para caber nos gráficos e no filtro.
+// ---------------------------------------------------------------------
+
+Produto Curto =
+VAR A = SUBSTITUTE ( dim_produto[produto], "Água mineral sem gás - embalagem retornável - 20 L", "Água mineral galão 20 L" )
+VAR B = SUBSTITUTE ( A, "Água mineral sem gás - embalagem retornável - ", "Água mineral retornável " )
+VAR C = SUBSTITUTE ( B, "Água mineral sem gás - embalagem descartável - ", "Água mineral " )
+VAR D = SUBSTITUTE ( C, "Café torrado e moído - intensidade ", "Café " )
+VAR E = SUBSTITUTE ( D, "interfolhado 2 dobras (celulose virgem)", "celulose virgem" )
+VAR F = SUBSTITUTE ( E, " - embalagem c/ ", " c/ " )
+RETURN
+    SUBSTITUTE ( F, " - ", " " )
+
+
+// ---------------------------------------------------------------------
+// FORMATOS (campo Formato de cada medida)
+// Valor Comprado: "R$" #,##0.00
+// Quantidade: #,##0
+// Compras (registros): #,##0
+// PMP: "R$" #,##0.00
+// Ano Base: 0
+// PMP Base: "R$" #,##0.00
+// Gasto Base: "R$" #,##0.00
+// Indice de Preco: #,##0.0
+// Inflacao Acumulada: +0.0%;-0.0%;0.0%
+// Produtos no Indice: 0
+// IPCA Indice: #,##0.0
+// Inflacao Cesta vs IPCA (p.p.): +0.0" p.p.";-0.0" p.p.";0.0" p.p."
+// PMP Ano Anterior: "R$" #,##0.00
+// Efeito Preco: "R$" #,##0.00
+// Variacao de Preco vs Ano Anterior: +0.0%;-0.0%;0.0%
+// PMP 12M: "R$" #,##0.00
+// Desvio vs Media 12M: +0.0%;-0.0%;0.0%
+// Rotulo Ponta Cesta: "Cesta "#,##0.0
+// Rotulo Ponta IPCA: "IPCA "#,##0.0
+// Rotulo Ponta PMP: "Mês "#,##0.00
+// Rotulo Ponta PMP 12M: "12M "#,##0.00
+// IPCA Acumulado: +0.0%;-0.0%;0.0%
+// Efeito Altas: "R$" #,##0.00
+// Efeito Quedas: "R$" #,##0.00
+// Efeito Preco Abs: "R$" #,##0.00
+// Desvio Ultimo Mes: +0.0%;-0.0%;0.0%
+// PMP vs Media do Produto: +0.0%;-0.0%;0.0%
+// ---------------------------------------------------------------------

@@ -1,0 +1,8 @@
+﻿cenario;indice_2023;indice_2024;indice_2025;indice_2026;indice_2026_T4;compras;efeito_preco_2026;variacao_2026_pct
+IPCA (referência);104,59;109,16;114,64;119,39;121,01;;;
+Regra do projeto (40% a 250%, sem o 1% maior);98,52;99,51;106,69;108,55;116,53;42306;662300,47;0,58
+Faixa de preço mais estreita (50% a 200%);99,81;99,82;108,4;107,66;103,29;40321;-1982813,66;-1,81
+Faixa de preço mais larga (25% a 400%);98,25;99,14;103,43;109,47;123,02;43776;4477757,13;3,82
+Sem o corte de quantidade;99,48;94,02;101,58;96,09;121,11;42760;7956715,91;2,08
+Corte de quantidade maior (sem os 5% maiores);98,5;100,53;110,95;115,89;111,86;40629;1790774,37;2,84
+Sem nenhum corte;119,7;97,86;118,25;98,4;102,6;47167;-143982041,7;-25,76

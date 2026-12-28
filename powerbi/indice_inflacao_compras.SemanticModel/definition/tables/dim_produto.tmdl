@@ -1,0 +1,84 @@
+table dim_produto
+	lineageTag: 2c22c9cd-a65b-43b7-a794-e17894fe03cc
+
+	column sku
+		dataType: string
+		lineageTag: 01e14d7c-bbb5-4418-83a5-b15365d1a23c
+		sourceColumn: sku
+
+	column produto
+		dataType: string
+		lineageTag: ce3b5738-2a6e-447c-9356-ad648009e487
+		sourceColumn: produto
+
+	column item
+		dataType: string
+		lineageTag: 32f26293-3541-4798-b10c-f37c95afc147
+		sourceColumn: item
+
+	column embalagem
+		dataType: string
+		lineageTag: f0fba410-71b7-41d2-b90a-dfcc32dd5685
+		sourceColumn: embalagem
+
+	column grupo_produto
+		dataType: string
+		lineageTag: 8dfc4ee9-1d2e-4f07-82b0-6fd832c49a32
+		sourceColumn: grupo_produto
+
+	column categoria
+		dataType: string
+		lineageTag: 892695a3-0c71-4ee5-bf72-3f7b850b988a
+		sourceColumn: categoria
+
+	column codigo_catmat
+		dataType: string
+		lineageTag: 0196c8a8-8f2e-4092-89d0-cdf1f27503d1
+		sourceColumn: codigo_catmat
+
+	column codigo_pdm
+		dataType: string
+		lineageTag: 704ee8ab-dca8-45c3-bba9-8cb34e9f2bde
+		sourceColumn: codigo_pdm
+
+	column unidade_base
+		dataType: string
+		lineageTag: ff4582f7-1076-41de-80e4-7b8b7d9c6d24
+		sourceColumn: unidade_base
+
+	column fator_base
+		dataType: double
+		lineageTag: 489df29c-fa7c-4949-9f8b-b75500ccfb17
+		summarizeBy: none
+		sourceColumn: fator_base
+
+	column descricao_catalogo
+		dataType: string
+		lineageTag: 27706d1f-420c-4609-8d31-23e6b31d1e69
+		sourceColumn: descricao_catalogo
+
+	column 'Produto Curto' =
+			
+			VAR A = SUBSTITUTE ( dim_produto[produto], "Água mineral sem gás - embalagem retornável - 20 L", "Água mineral galão 20 L" )
+			VAR B = SUBSTITUTE ( A, "Água mineral sem gás - embalagem retornável - ", "Água mineral retornável " )
+			VAR C = SUBSTITUTE ( B, "Água mineral sem gás - embalagem descartável - ", "Água mineral " )
+			VAR D = SUBSTITUTE ( C, "Café torrado e moído - intensidade ", "Café " )
+			VAR E = SUBSTITUTE ( D, "interfolhado 2 dobras (celulose virgem)", "celulose virgem" )
+			VAR F = SUBSTITUTE ( E, " - embalagem c/ ", " c/ " )
+			RETURN
+			    SUBSTITUTE ( F, " - ", " " )
+		lineageTag: 18a05b5f-d355-491f-bb0c-3a9603919de6
+		summarizeBy: none
+
+		annotation SummarizationSetBy = Automatic
+
+	partition dim_produto = m
+		mode: import
+		source =
+				let
+				    Fonte = Csv.Document(File.Contents(PastaDados & "dim_produto.csv"), [Delimiter = ";", Encoding = 65001, QuoteStyle = QuoteStyle.Csv]),
+				    Cabecalhos = Table.PromoteHeaders(Fonte, [PromoteAllScalars = true]),
+				    Tipos = Table.TransformColumnTypes(Cabecalhos, {{"sku", type text}, {"produto", type text}, {"item", type text}, {"embalagem", type text}, {"grupo_produto", type text}, {"categoria", type text}, {"codigo_catmat", type text}, {"codigo_pdm", type text}, {"unidade_base", type text}, {"fator_base", type number}, {"descricao_catalogo", type text}}, "pt-BR")
+				in
+				    Tipos
+

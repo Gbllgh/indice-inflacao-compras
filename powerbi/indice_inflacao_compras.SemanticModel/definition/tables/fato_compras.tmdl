@@ -1,0 +1,62 @@
+table fato_compras
+	lineageTag: d65fa4ed-a51f-431e-85df-24f1f9b842e2
+
+	column id_compra_item
+		dataType: string
+		lineageTag: 8dcef2e3-d25a-4b78-8564-7f1cfa82d985
+		sourceColumn: id_compra_item
+
+	column data_compra
+		dataType: dateTime
+		formatString: dd/mm/yyyy
+		lineageTag: caf330b4-396a-42ba-b8ea-d98c2b9be597
+		summarizeBy: none
+		sourceColumn: data_compra
+
+		annotation UnderlyingDateTimeDataType = Date
+
+		annotation SummarizationSetBy = Automatic
+
+	column sku
+		dataType: string
+		lineageTag: 2a67921f-9224-4b1b-a888-9a5f4480f84a
+		sourceColumn: sku
+
+	column cnpj_fornecedor
+		dataType: string
+		lineageTag: 2d78ad04-1653-4612-b0a6-85643c0cc126
+		sourceColumn: cnpj_fornecedor
+
+	column codigo_uasg
+		dataType: string
+		lineageTag: 2684fb97-8e6c-4e5c-9846-ac1ea6801997
+		sourceColumn: codigo_uasg
+
+	column quantidade
+		dataType: double
+		lineageTag: d66e2a8f-f7af-446d-a8cd-86ec04822f61
+		summarizeBy: sum
+		sourceColumn: quantidade
+
+	column preco_unitario
+		dataType: double
+		lineageTag: 48921e2e-82b6-4ef8-a656-f508fbf1ac3c
+		summarizeBy: none
+		sourceColumn: preco_unitario
+
+	column valor_total
+		dataType: double
+		lineageTag: 7890c08b-8582-4848-b52b-f1f2c3d0a6d5
+		summarizeBy: sum
+		sourceColumn: valor_total
+
+	partition fato_compras = m
+		mode: import
+		source =
+				let
+				    Fonte = Csv.Document(File.Contents(PastaDados & "fato_compras.csv"), [Delimiter = ";", Encoding = 65001, QuoteStyle = QuoteStyle.Csv]),
+				    Cabecalhos = Table.PromoteHeaders(Fonte, [PromoteAllScalars = true]),
+				    Tipos = Table.TransformColumnTypes(Cabecalhos, {{"id_compra_item", type text}, {"data_compra", type date}, {"sku", type text}, {"cnpj_fornecedor", type text}, {"codigo_uasg", type text}, {"quantidade", type number}, {"preco_unitario", type number}, {"valor_total", type number}}, "pt-BR")
+				in
+				    Tipos
+

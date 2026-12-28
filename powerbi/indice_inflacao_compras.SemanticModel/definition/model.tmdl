@@ -1,0 +1,27 @@
+model Model
+	culture: pt-BR
+	defaultPowerBIDataSourceVersion: powerBI_V3
+	sourceQueryCulture: pt-BR
+	valueFilterBehavior: independent
+	dataAccessOptions
+		legacyRedirects
+		returnErrorValuesAsNull
+
+annotation __PBI_TimeIntelligenceEnabled = 1
+
+annotation PBI_ProTooling = ["MCP-PBIModeling","DevMode"]
+
+annotation PBI_QueryOrder = ["fato_compras","dim_produto","dim_fornecedor","dim_orgao","dim_ipca","PastaDados"]
+
+ref table fato_compras
+ref table dim_produto
+ref table dim_fornecedor
+ref table dim_orgao
+ref table dim_ipca
+ref table Calendario
+ref table _Medidas
+ref table DateTableTemplate_4edc7fe4-ccf9-4d90-b150-5e7e7d0ccebd
+ref table LocalDateTable_298e1562-f42b-47de-9ec8-45f80c77b7ec
+
+ref cultureInfo pt-BR
+

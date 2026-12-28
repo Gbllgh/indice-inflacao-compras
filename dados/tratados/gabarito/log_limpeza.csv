@@ -1,0 +1,7 @@
+﻿etapa;descricao;registros
+1;Registros brutos da API;222565
+2;Após remover duplicados;221093
+3;Após remover unidades ambíguas e valores inválidos;190045
+4;Após restringir aos SKUs comparáveis;47167
+5;Após remover preços fora da curva;42760
+6;Após remover quantidades atípicas (base final);42306

@@ -1,0 +1,21 @@
+relationship fato_compras_data_compra_Calendario_Data
+	fromColumn: fato_compras.data_compra
+	toColumn: Calendario.Data
+
+relationship fato_compras_sku_dim_produto_sku
+	fromColumn: fato_compras.sku
+	toColumn: dim_produto.sku
+
+relationship fato_compras_cnpj_fornecedor_dim_fornecedor_cnpj_fornecedor
+	fromColumn: fato_compras.cnpj_fornecedor
+	toColumn: dim_fornecedor.cnpj_fornecedor
+
+relationship fato_compras_codigo_uasg_dim_orgao_codigo_uasg
+	fromColumn: fato_compras.codigo_uasg
+	toColumn: dim_orgao.codigo_uasg
+
+relationship 38302c0c-05eb-4bf8-bc92-394bc3eb3b65
+	joinOnDateBehavior: datePartOnly
+	fromColumn: dim_ipca.mes
+	toColumn: LocalDateTable_298e1562-f42b-47de-9ec8-45f80c77b7ec.Date
+

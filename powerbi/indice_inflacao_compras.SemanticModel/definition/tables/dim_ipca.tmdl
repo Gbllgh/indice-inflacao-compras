@@ -1,0 +1,37 @@
+table dim_ipca
+	lineageTag: 63f72c9b-b813-498d-a29a-c0f089c0cd02
+
+	column mes
+		dataType: dateTime
+		formatString: mmm/yyyy
+		lineageTag: a1d8c7a0-b979-49dd-9647-935797ddc1c7
+		summarizeBy: none
+		sourceColumn: mes
+
+		variation Variação
+			isDefault
+			relationship: 38302c0c-05eb-4bf8-bc92-394bc3eb3b65
+			defaultHierarchy: LocalDateTable_298e1562-f42b-47de-9ec8-45f80c77b7ec.'Hierarquia de datas'
+
+		annotation UnderlyingDateTimeDataType = Date
+
+		annotation SummarizationSetBy = Automatic
+
+	column ipca_numero_indice
+		dataType: double
+		lineageTag: 92e49993-b5cd-4630-84bf-36ac9abe9a5e
+		summarizeBy: sum
+		sourceColumn: ipca_numero_indice
+
+		annotation SummarizationSetBy = Automatic
+
+	partition dim_ipca = m
+		mode: import
+		source =
+				let
+				    Fonte = Csv.Document(File.Contents(PastaDados & "dim_ipca.csv"), [Delimiter = ";", Encoding = 65001, QuoteStyle = QuoteStyle.Csv]),
+				    Cabecalhos = Table.PromoteHeaders(Fonte, [PromoteAllScalars = true]),
+				    Tipos = Table.TransformColumnTypes(Cabecalhos, {{"mes", type date}, {"ipca_numero_indice", type number}}, "pt-BR")
+				in
+				    Tipos
+

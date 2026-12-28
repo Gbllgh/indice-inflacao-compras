@@ -1,0 +1,72 @@
+table Calendario
+	lineageTag: 55804ad7-8df1-4710-a7d8-a643bcb623ec
+	dataCategory: Time
+
+	column Data
+		isUnique
+		formatString: dd/mm/yyyy
+		lineageTag: 1313ecb4-6823-407a-ae93-9cbb4aebc4a9
+		isNameInferred
+		sourceColumn: [Data]
+
+	column Ano
+		lineageTag: 52024382-7b0b-4c19-9e2b-e2b7e2476842
+		summarizeBy: none
+		isNameInferred
+		sourceColumn: [Ano]
+
+	column Trimestre
+		lineageTag: ff792639-fbb1-4b19-9e13-8f1c22162154
+		isNameInferred
+		sourceColumn: [Trimestre]
+
+	column 'Ano Trimestre'
+		lineageTag: a109a8c7-2743-4e14-86f9-d5471d7a7898
+		isNameInferred
+		sourceColumn: [Ano Trimestre]
+		sortByColumn: 'Ano Trimestre Ordem'
+
+	column 'Ano Trimestre Ordem'
+		isHidden
+		lineageTag: 0a0b7dab-ca7a-48af-99df-a61c43ec1b4b
+		isNameInferred
+		sourceColumn: [Ano Trimestre Ordem]
+
+	column 'Mes Num'
+		isHidden
+		lineageTag: 13db55ca-c9e0-4279-ad37-cf3e2cd75b4f
+		isNameInferred
+		sourceColumn: [Mes Num]
+
+	column Mes
+		lineageTag: 475e66a7-7e17-4338-b536-57a3e9b210a3
+		isNameInferred
+		sourceColumn: [Mes]
+		sortByColumn: 'Mes Num'
+
+	column 'Inicio Mes'
+		formatString: mmm/yyyy
+		lineageTag: 1f31efe8-1865-4080-8977-0ddf784cd859
+		isNameInferred
+		sourceColumn: [Inicio Mes]
+
+	partition Calendario = calculated
+		mode: import
+		source =
+				VAR Datas =
+				    SELECTCOLUMNS (
+				        CALENDAR ( DATE ( 2022, 1, 1 ), DATE ( 2026, 12, 31 ) ),
+				        "Data", [Date]
+				    )
+				RETURN
+				    ADDCOLUMNS (
+				        Datas,
+				        "Ano", YEAR ( [Data] ),
+				        "Trimestre", "T" & QUARTER ( [Data] ),
+				        "Ano Trimestre", YEAR ( [Data] ) & " T" & QUARTER ( [Data] ),
+				        "Ano Trimestre Ordem", YEAR ( [Data] ) * 10 + QUARTER ( [Data] ),
+				        "Mes Num", MONTH ( [Data] ),
+				        "Mes", FORMAT ( [Data], "mmm" ),
+				        "Inicio Mes", DATE ( YEAR ( [Data] ), MONTH ( [Data] ), 1 )
+				    )
+

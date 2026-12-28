@@ -1,0 +1,40 @@
+table dim_orgao
+	lineageTag: 15b339e8-501e-4aaf-8000-47f3a75512d1
+
+	column codigo_uasg
+		dataType: string
+		lineageTag: 39c5d91f-ffff-400f-8acf-116a865a6825
+		sourceColumn: codigo_uasg
+
+	column unidade_compradora
+		dataType: string
+		lineageTag: 7e4a8ff6-8b61-48a3-8980-b234ab709dc5
+		sourceColumn: unidade_compradora
+
+	column orgao
+		dataType: string
+		lineageTag: 1810e552-485e-4e1d-b8c8-f0000d9cc0d4
+		sourceColumn: orgao
+
+	column uf
+		dataType: string
+		lineageTag: f8d2268b-de31-44b8-8dfb-bc14269c8f2d
+		dataCategory: StateOrProvince
+		sourceColumn: uf
+
+	column municipio
+		dataType: string
+		lineageTag: 186a6b6d-d9cc-4296-b3aa-1a6e7b31951c
+		dataCategory: City
+		sourceColumn: municipio
+
+	partition dim_orgao = m
+		mode: import
+		source =
+				let
+				    Fonte = Csv.Document(File.Contents(PastaDados & "dim_orgao.csv"), [Delimiter = ";", Encoding = 65001, QuoteStyle = QuoteStyle.Csv]),
+				    Cabecalhos = Table.PromoteHeaders(Fonte, [PromoteAllScalars = true]),
+				    Tipos = Table.TransformColumnTypes(Cabecalhos, {{"codigo_uasg", type text}, {"unidade_compradora", type text}, {"orgao", type text}, {"uf", type text}, {"municipio", type text}})
+				in
+				    Tipos
+

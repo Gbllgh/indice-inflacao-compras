@@ -1,0 +1,775 @@
+table _Medidas
+	lineageTag: 993451d2-f468-4dc2-8a26-373aa53c74ee
+
+	measure 'Valor Comprado' = SUM ( fato_compras[valor_total] )
+		formatString: "R$" #,##0.00
+		displayFolder: 1. Básicas
+		lineageTag: 41bb28d4-ec41-4f3f-9f94-49b75f88ace4
+
+	measure Quantidade = SUM ( fato_compras[quantidade] )
+		formatString: #,##0
+		displayFolder: 1. Básicas
+		lineageTag: db295fb7-e359-4c0b-8f29-23a854a22dce
+
+	measure 'Compras (registros)' = COUNTROWS ( fato_compras )
+		formatString: #,##0
+		displayFolder: 1. Básicas
+		lineageTag: f85ce752-4f28-48fe-9e6e-840ed001e440
+
+	/// Preço médio ponderado pela quantidade. Só no nível de produto (SKU).
+	measure PMP =
+			IF (
+			    HASONEVALUE ( dim_produto[sku] ),
+			    DIVIDE ( [Valor Comprado], [Quantidade] )
+			)
+		formatString: "R$" #,##0.00
+		displayFolder: 1. Básicas
+		lineageTag: 9a0ded49-d021-4012-bd3c-18925394f159
+
+	measure 'Ano Base' = 2022
+		formatString: 0
+		displayFolder: 2. Índice
+		lineageTag: 22f47e65-da9e-442f-8ed7-2f29f55f508f
+
+	/// PMP do produto no ano-base, ignorando o período filtrado.
+	measure 'PMP Base' =
+			VAR AnoBase = [Ano Base]
+			RETURN
+			    CALCULATE (
+			        [PMP],
+			        REMOVEFILTERS ( Calendario ),
+			        Calendario[Ano] = AnoBase
+			    )
+		formatString: "R$" #,##0.00
+		displayFolder: 2. Índice
+		lineageTag: 03d397f5-71c0-42fa-9084-19dec76700cd
+
+	/// Peso do produto no índice: gasto no ano-base.
+	measure 'Gasto Base' =
+			VAR AnoBase = [Ano Base]
+			RETURN
+			    CALCULATE (
+			        [Valor Comprado],
+			        REMOVEFILTERS ( Calendario ),
+			        Calendario[Ano] = AnoBase
+			    )
+		formatString: "R$" #,##0.00
+		displayFolder: 2. Índice
+		lineageTag: cbe7c73d-c3ed-4b5a-8d82-2ac721f0a266
+
+	/// Índice de Laspeyres de base fixa (ano-base = 100), ponderado pelo gasto do ano-base. Cesta pareada.
+	measure 'Indice de Preco' =
+			VAR Produtos =
+			    ADDCOLUMNS (
+			        VALUES ( dim_produto[sku] ),
+			        "@PMP", [PMP],
+			        "@PMPBase", [PMP Base],
+			        "@Peso", [Gasto Base]
+			    )
+			VAR Pareados =
+			    FILTER ( Produtos, NOT ISBLANK ( [@PMP] ) && NOT ISBLANK ( [@PMPBase] ) )
+			VAR SomaPonderada =
+			    SUMX ( Pareados, [@Peso] * DIVIDE ( [@PMP], [@PMPBase] ) )
+			VAR SomaPesos =
+			    SUMX ( Pareados, [@Peso] )
+			RETURN
+			    DIVIDE ( SomaPonderada, SomaPesos ) * 100
+		formatString: #,##0.0
+		displayFolder: 2. Índice
+		lineageTag: 8b17c3b5-f53e-4446-a222-3f391ed50891
+
+	measure 'Inflacao Acumulada' = DIVIDE ( [Indice de Preco], 100 ) - 1
+		formatString: +0.0%;-0.0%;0.0%
+		displayFolder: 2. Índice
+		lineageTag: 51f90032-80e8-402c-8e5a-25971b714d61
+
+		annotation PBI_FormatHint = {"isCustom":true}
+
+	measure 'Produtos no Indice' =
+			COUNTROWS (
+			    FILTER (
+			        VALUES ( dim_produto[sku] ),
+			        NOT ISBLANK ( [PMP] ) && NOT ISBLANK ( [PMP Base] )
+			    )
+			)
+		formatString: 0
+		displayFolder: 2. Índice
+		lineageTag: 2d5ffaa8-42a0-4609-a55b-3723ecfd801c
+
+	/// IPCA com média do ano-base = 100. dim_ipca sem relacionamento: filtro via TREATAS.
+	measure 'IPCA Indice' =
+			VAR AnoBase = [Ano Base]
+			VAR MesesNoContexto =
+			    VALUES ( Calendario[Inicio Mes] )
+			VAR IpcaPeriodo =
+			    CALCULATE (
+			        AVERAGE ( dim_ipca[ipca_numero_indice] ),
+			        TREATAS ( MesesNoContexto, dim_ipca[mes] )
+			    )
+			VAR IpcaBase =
+			    CALCULATE (
+			        AVERAGE ( dim_ipca[ipca_numero_indice] ),
+			        FILTER ( ALL ( dim_ipca ), YEAR ( dim_ipca[mes] ) = AnoBase )
+			    )
+			RETURN
+			    DIVIDE ( IpcaPeriodo, IpcaBase ) * 100
+		formatString: #,##0.0
+		displayFolder: 2. Índice
+		lineageTag: 2a8abe34-3e26-4ce2-b248-b3e869c0f7f9
+
+	measure 'Inflacao Cesta vs IPCA (p.p.)' = [Indice de Preco] - [IPCA Indice]
+		formatString: +0.0" p.p.";-0.0" p.p.";0.0" p.p."
+		displayFolder: 2. Índice
+		lineageTag: 6d14cba0-4202-4bc2-a066-b5d827fcc38e
+
+	measure 'PMP Ano Anterior' = CALCULATE ( [PMP], SAMEPERIODLASTYEAR ( Calendario[Data] ) )
+		formatString: "R$" #,##0.00
+		displayFolder: 3. Efeito preço
+		lineageTag: 45037679-6ca1-4f82-bb87-60636f25c3b6
+
+	/// Σ (PMP − PMP ano anterior) × quantidade do período, só produtos comprados nos dois períodos.
+	measure 'Efeito Preco' =
+			VAR Produtos =
+			    ADDCOLUMNS (
+			        VALUES ( dim_produto[sku] ),
+			        "@PMP", [PMP],
+			        "@PMPAnt", [PMP Ano Anterior],
+			        "@Qtd", [Quantidade]
+			    )
+			VAR Pareados =
+			    FILTER ( Produtos, NOT ISBLANK ( [@PMP] ) && NOT ISBLANK ( [@PMPAnt] ) )
+			RETURN
+			    SUMX ( Pareados, ( [@PMP] - [@PMPAnt] ) * [@Qtd] )
+		formatString: "R$" #,##0.00
+		displayFolder: 3. Efeito preço
+		lineageTag: 99aee954-9739-4346-81ef-e7c043232663
+
+	measure 'Variacao de Preco vs Ano Anterior' =
+			VAR Produtos =
+			    ADDCOLUMNS (
+			        VALUES ( dim_produto[sku] ),
+			        "@PMP", [PMP],
+			        "@PMPAnt", [PMP Ano Anterior],
+			        "@Qtd", [Quantidade]
+			    )
+			VAR Pareados =
+			    FILTER ( Produtos, NOT ISBLANK ( [@PMP] ) && NOT ISBLANK ( [@PMPAnt] ) )
+			VAR ValorAPrecosAnteriores =
+			    SUMX ( Pareados, [@PMPAnt] * [@Qtd] )
+			RETURN
+			    DIVIDE ( [Efeito Preco], ValorAPrecosAnteriores )
+		formatString: +0.0%;-0.0%;0.0%
+		displayFolder: 3. Efeito preço
+		lineageTag: 99add8e7-52de-41b6-ab38-7cfadfb5fe00
+
+	measure 'PMP 12M' =
+			CALCULATE (
+			    [PMP],
+			    DATESINPERIOD ( Calendario[Data], MAX ( Calendario[Data] ), -12, MONTH )
+			)
+		formatString: "R$" #,##0.00
+		displayFolder: 4. Alerta
+		lineageTag: 382fba43-d74c-4176-92e0-b51bc50a445d
+
+	measure 'Desvio vs Media 12M' =
+			VAR PmpPeriodo = [PMP]
+			RETURN
+			    IF (
+			        NOT ISBLANK ( PmpPeriodo ),
+			        DIVIDE ( PmpPeriodo, [PMP 12M] ) - 1
+			    )
+		formatString: +0.0%;-0.0%;0.0%
+		displayFolder: 4. Alerta
+		lineageTag: 318fdb7b-ed0a-44c9-a47e-3b953240e81f
+
+	/// Conclusão da página 1, pela média do período filtrado (o trimestre oscila demais para sustentar a conclusão). Variação abaixo de 1% = estável.
+	measure 'Titulo Pagina 1' =
+			VAR Base = [Ano Base]
+			VAR Recorte = [Txt Recorte]
+			VAR Inicio =
+			    SWITCH ( Recorte, "cesta", "P", "seleção", "Categorias selecionadas: p", Recorte & ": p" ) & "reços de compra "
+			VAR Indice = [Indice de Preco]
+			VAR Ipca = [IPCA Indice]
+			VAR Variacao = Indice - 100
+			VAR Diferenca = ROUND ( Indice - Ipca, 1 )
+			VAR ComIpca = IF ( Ipca > 101, ", enquanto o IPCA subiu" )
+			RETURN
+			    SWITCH (
+			        TRUE (),
+			        ISBLANK ( Indice ), "Sem compras comparáveis no período selecionado",
+			        SELECTEDVALUE ( Calendario[Ano] ) = Base, Base & " é o ano-base da comparação",
+			        ABS ( Variacao ) < 1, Inicio & "ficaram praticamente estáveis desde " & Base & ComIpca,
+			        Variacao < 0, Inicio & "caíram desde " & Base & ComIpca,
+			        Diferenca < 0, Inicio & "subiram menos que o IPCA desde " & Base,
+			        Diferenca > 0, Inicio & "subiram mais que o IPCA desde " & Base,
+			        Inicio & "subiram o mesmo que o IPCA desde " & Base
+			    )
+		displayFolder: 5. Textos do design
+		lineageTag: 42f07c13-af22-412c-a9c8-3ce2ffd53fa5
+
+	measure 'Subtitulo Pagina 1' =
+			VAR Mascara = "+0.0%;-0.0%;0.0%"
+			RETURN
+			    IF (
+			        NOT ISBLANK ( [Indice de Preco] ),
+			        IF (
+			            SELECTEDVALUE ( Calendario[Ano] ) = [Ano Base],
+			            "Os outros anos são comparados com a média de " & [Ano Base] & ".",
+			            "Média de " & [Txt Periodo] & " vs. média de " & [Ano Base]
+			                & ": " & [Txt Recorte] & " " & FORMAT ( [Inflacao Acumulada], Mascara, "pt-BR" )
+			                & ", IPCA " & FORMAT ( [IPCA Acumulado], Mascara, "pt-BR" )
+			                & ". Os trimestres oscilam mais: use-os só como tendência."
+			        )
+			    )
+		displayFolder: 5. Textos do design
+		lineageTag: 65cc20eb-339e-4c12-9162-734b14d915e1
+
+	measure 'Leg Inflacao Cesta' =
+			VAR Ano = SELECTEDVALUE ( Calendario[Ano] )
+			VAR Base = [Ano Base]
+			VAR Anterior =
+			    CALCULATE ( [Indice de Preco], REMOVEFILTERS ( Calendario ), Calendario[Ano] = Ano - 1 )
+			RETURN
+			    SWITCH (
+			        TRUE (),
+			        ISBLANK ( [Indice de Preco] ), "sem compras comparáveis",
+			        ISBLANK ( Ano ), [Txt Periodo] & " vs. média de " & Base,
+			        Ano = Base, "ano-base da comparação",
+			        "vs. média de " & Base
+			            & IF (
+			                Ano - 1 <> Base && NOT ISBLANK ( Anterior ),
+			                " · em " & ( Ano - 1 ) & ": " & FORMAT ( Anterior / 100 - 1, "+0.0%;-0.0%;0.0%", "pt-BR" )
+			            )
+			    )
+		displayFolder: 5. Textos do design
+		lineageTag: 323b34e8-41d6-4a32-8208-0e4891ba3e2e
+
+	measure 'Leg IPCA' =
+			VAR Ano = SELECTEDVALUE ( Calendario[Ano] )
+			VAR Base = [Ano Base]
+			VAR Anterior =
+			    CALCULATE ( [IPCA Indice], REMOVEFILTERS ( Calendario ), Calendario[Ano] = Ano - 1 )
+			RETURN
+			    SWITCH (
+			        TRUE (),
+			        ISBLANK ( [IPCA Indice] ), "IPCA ainda não disponível",
+			        ISBLANK ( Ano ), [Txt Periodo] & " vs. média de " & Base,
+			        Ano = Base, "ano-base da comparação",
+			        "vs. média de " & Base
+			            & IF (
+			                Ano - 1 <> Base && NOT ISBLANK ( Anterior ),
+			                " · em " & ( Ano - 1 ) & ": " & FORMAT ( Anterior / 100 - 1, "+0.0%;-0.0%;0.0%", "pt-BR" )
+			            )
+			    )
+		displayFolder: 5. Textos do design
+		lineageTag: 33deeaf5-008a-45a5-bb55-932b26fdb776
+
+	measure 'Leg Diferenca IPCA' =
+			VAR Ano = SELECTEDVALUE ( Calendario[Ano] )
+			VAR Base = [Ano Base]
+			VAR Atual = ROUND ( [Inflacao Cesta vs IPCA (p.p.)], 1 )
+			VAR IndiceAnterior =
+			    CALCULATE ( [Indice de Preco], REMOVEFILTERS ( Calendario ), Calendario[Ano] = Ano - 1 )
+			VAR DiferencaAnterior =
+			    CALCULATE ( [Inflacao Cesta vs IPCA (p.p.)], REMOVEFILTERS ( Calendario ), Calendario[Ano] = Ano - 1 )
+			VAR Situacao =
+			    SWITCH ( TRUE (), Atual < 0, "abaixo do IPCA", Atual > 0, "acima do IPCA", "igual ao IPCA" )
+			RETURN
+			    SWITCH (
+			        TRUE (),
+			        ISBLANK ( [Indice de Preco] ), "sem compras comparáveis",
+			        ISBLANK ( Ano ), Situacao & " em " & [Txt Periodo],
+			        Ano = Base, "ano-base da comparação",
+			        Situacao
+			            & IF (
+			                Ano - 1 <> Base && NOT ISBLANK ( IndiceAnterior ),
+			                " · em " & ( Ano - 1 ) & ": " & FORMAT ( DiferencaAnterior, "+0.0;-0.0;0.0", "pt-BR" ) & " p.p."
+			            )
+			    )
+		displayFolder: 5. Textos do design
+		lineageTag: 06e963b6-6329-4826-8e1d-3dcdf8ba58df
+
+	/// Período com dados e valor dos mesmos meses do ano anterior.
+	measure 'Leg Valor Comprado' =
+			VAR Ano = SELECTEDVALUE ( Calendario[Ano] )
+			VAR Inicio =
+			    CALCULATE ( MIN ( fato_compras[data_compra] ), REMOVEFILTERS ( dim_produto ) )
+			VAR Fim =
+			    CALCULATE ( MAX ( fato_compras[data_compra] ), REMOVEFILTERS ( dim_produto ) )
+			VAR InicioAnterior = DATE ( Ano - 1, MONTH ( Inicio ), 1 )
+			VAR FimAnterior = EOMONTH ( DATE ( Ano - 1, MONTH ( Fim ), 1 ), 0 )
+			VAR Anterior =
+			    IF (
+			        NOT ISBLANK ( Ano ),
+			        CALCULATE (
+			            [Valor Comprado],
+			            REMOVEFILTERS ( Calendario ),
+			            Calendario[Data] >= InicioAnterior && Calendario[Data] <= FimAnterior
+			        )
+			    )
+			VAR ValorAnterior =
+			    "R$ " & IF (
+			        Anterior >= 999500,
+			        FORMAT ( Anterior / 1000000, "#,0.0", "pt-BR" ) & " Mi",
+			        FORMAT ( Anterior / 1000, "#,0", "pt-BR" ) & " mil"
+			    )
+			RETURN
+			    SWITCH (
+			        TRUE (),
+			        ISBLANK ( [Valor Comprado] ), "sem compras no período",
+			        ISBLANK ( Ano ),
+			            FORMAT ( Inicio, "mmm/yyyy", "pt-BR" ) & " a " & FORMAT ( Fim, "mmm/yyyy", "pt-BR" ),
+			        FORMAT ( Inicio, "mmm", "pt-BR" ) & " a " & FORMAT ( Fim, "mmm", "pt-BR" )
+			            & IF ( NOT ISBLANK ( Anterior ), ", vs. " & ValorAnterior & " em " & ( Ano - 1 ) )
+			    )
+		displayFolder: 5. Textos do design
+		lineageTag: e71ca671-3670-452c-ac4a-5807659c8cdc
+
+	/// Índice só no último trimestre com compra; vazio nos demais pontos da linha.
+	measure 'Rotulo Ponta Cesta' =
+			VAR UltimaData =
+			    CALCULATE ( MAX ( fato_compras[data_compra] ), REMOVEFILTERS ( Calendario ) )
+			RETURN
+			    IF (
+			        MIN ( Calendario[Data] ) <= UltimaData && MAX ( Calendario[Data] ) >= UltimaData,
+			        [Indice de Preco]
+			    )
+		formatString: "Cesta "#,##0.0
+		displayFolder: 5. Textos do design
+		lineageTag: 77984f68-3068-4d92-9104-982a2f66bcfb
+
+	measure 'Rotulo Ponta IPCA' =
+			VAR UltimaData =
+			    CALCULATE ( MAX ( fato_compras[data_compra] ), REMOVEFILTERS ( Calendario ) )
+			RETURN
+			    IF (
+			        MIN ( Calendario[Data] ) <= UltimaData && MAX ( Calendario[Data] ) >= UltimaData,
+			        [IPCA Indice]
+			    )
+		formatString: "IPCA "#,##0.0
+		displayFolder: 5. Textos do design
+		lineageTag: fdeb76d7-52d6-42c8-b809-204d4dc5ed9f
+
+	/// Azul na categoria de maior gasto, cinza nas demais.
+	measure 'Cor Destaque Categoria' =
+			VAR Maior =
+			    MAXX ( ALLSELECTED ( dim_produto[categoria] ), [Valor Comprado] )
+			RETURN
+			    IF ( [Valor Comprado] = Maior, "#1F3A5F", "#A9B6C4" )
+		displayFolder: 5. Textos do design
+		lineageTag: cbef6325-78f1-48b9-be79-91ce269808d0
+
+	/// Conclusão da página 2 pela variação percentual vs. ano anterior. Variação abaixo de 1% = estável.
+	measure 'Titulo Pagina 2' =
+			VAR Ano = SELECTEDVALUE ( Calendario[Ano] )
+			VAR Recorte = [Txt Recorte]
+			VAR Inicio =
+			    SWITCH ( Recorte, "cesta", "P", "seleção", "Categorias selecionadas: p", Recorte & ": p" ) & "reços "
+			VAR Variacao = [Variacao de Preco vs Ano Anterior]
+			RETURN
+			    SWITCH (
+			        TRUE (),
+			        ISBLANK ( Ano ), "Selecione um único ano para comparar com o anterior",
+			        ISBLANK ( Variacao ), "Não há ano anterior para comparar com " & Ano,
+			        ABS ( Variacao ) < 0.01,
+			            Inicio & "ficaram praticamente estáveis em " & Ano & " (" & FORMAT ( Variacao, "+0.0%;-0.0%;0.0%", "pt-BR" ) & " vs. " & ( Ano - 1 ) & ")",
+			        Inicio & IF ( Variacao > 0, "subiram ", "caíram " ) & FORMAT ( ABS ( Variacao ), "0.0%", "pt-BR" )
+			            & " em " & Ano & ", em relação a " & ( Ano - 1 )
+			    )
+		displayFolder: 5. Textos do design
+		lineageTag: 6cff01f4-c71b-4944-bf55-932042690cfc
+
+	measure 'Subtitulo Pagina 2' =
+			VAR Ano = SELECTEDVALUE ( Calendario[Ano] )
+			VAR Produtos =
+			    FILTER (
+			        ADDCOLUMNS ( VALUES ( dim_produto[Produto Curto] ), "@Efeito", [Efeito Preco] ),
+			        NOT ISBLANK ( [@Efeito] )
+			    )
+			VAR Alta = TOPN ( 1, FILTER ( Produtos, [@Efeito] > 0 ), [@Efeito], DESC )
+			VAR Queda = TOPN ( 1, FILTER ( Produtos, [@Efeito] < 0 ), [@Efeito], ASC )
+			VAR ValorAlta = MAXX ( Alta, [@Efeito] )
+			VAR ValorQueda = ABS ( MAXX ( Queda, [@Efeito] ) )
+			VAR TextoAlta =
+			    IF (
+			        NOT ISEMPTY ( Alta ),
+			        "Maior alta: " & MAXX ( Alta, dim_produto[Produto Curto] ) & " (+R$ "
+			            & IF ( ValorAlta >= 999500, FORMAT ( ValorAlta / 1000000, "#,0.0", "pt-BR" ) & " milhões", FORMAT ( ValorAlta / 1000, "#,0", "pt-BR" ) & " mil" )
+			            & "). "
+			    )
+			VAR TextoQueda =
+			    IF (
+			        NOT ISEMPTY ( Queda ),
+			        "Maior queda: " & MAXX ( Queda, dim_produto[Produto Curto] ) & " (-R$ "
+			            & IF ( ValorQueda >= 999500, FORMAT ( ValorQueda / 1000000, "#,0.0", "pt-BR" ) & " milhões", FORMAT ( ValorQueda / 1000, "#,0", "pt-BR" ) & " mil" )
+			            & ")."
+			    )
+			RETURN
+			    IF ( NOT ISBLANK ( Ano ), TextoAlta & TextoQueda )
+		displayFolder: 5. Textos do design
+		lineageTag: c9b384aa-03b3-4267-92dc-0837fea1dd89
+
+	measure 'Leg Efeito Preco' =
+			VAR Ano = SELECTEDVALUE ( Calendario[Ano] )
+			RETURN
+			    SWITCH (
+			        TRUE (),
+			        ISBLANK ( Ano ), "selecione um único ano",
+			        ISBLANK ( [Efeito Preco] ), "sem ano anterior para comparar",
+			        "impacto da mudança de preço vs. " & ( Ano - 1 )
+			    )
+		displayFolder: 5. Textos do design
+		lineageTag: c593262f-1cc1-4b99-9171-599fbe23711c
+
+	measure 'Leg Variacao de Preco' =
+			VAR Ano = SELECTEDVALUE ( Calendario[Ano] )
+			VAR Anterior =
+			    CALCULATE ( [Variacao de Preco vs Ano Anterior], REMOVEFILTERS ( Calendario ), Calendario[Ano] = Ano - 1 )
+			RETURN
+			    SWITCH (
+			        TRUE (),
+			        ISBLANK ( Ano ), "selecione um único ano",
+			        ISBLANK ( [Efeito Preco] ), "sem ano anterior para comparar",
+			        "vs. " & ( Ano - 1 )
+			            & IF ( NOT ISBLANK ( Anterior ), " · em " & ( Ano - 1 ) & ": " & FORMAT ( Anterior, "+0.0%;-0.0%;0.0%", "pt-BR" ) )
+			    )
+		displayFolder: 5. Textos do design
+		lineageTag: 48f4cbc1-682d-4ce5-bb85-ca0260a66b21
+
+	measure 'Leg Produtos em Alta' =
+			VAR Produtos =
+			    FILTER ( ADDCOLUMNS ( VALUES ( dim_produto[sku] ), "@Efeito", [Efeito Preco] ), NOT ISBLANK ( [@Efeito] ) )
+			VAR Total = COUNTROWS ( Produtos )
+			VAR Qtd = COUNTROWS ( FILTER ( Produtos, [@Efeito] > 0 ) ) + 0
+			RETURN
+			    SWITCH (
+			        TRUE (),
+			        ISBLANK ( SELECTEDVALUE ( Calendario[Ano] ) ), "selecione um único ano",
+			        ISBLANK ( Total ), "sem ano anterior para comparar",
+			        Qtd & " de " & Total & IF ( Total = 1, " produto", " produtos" )
+			    )
+		displayFolder: 5. Textos do design
+		lineageTag: 42a3d38f-9a7c-40fc-ba64-02d9ade0da1c
+
+	measure 'Leg Produtos em Queda' =
+			VAR Produtos =
+			    FILTER ( ADDCOLUMNS ( VALUES ( dim_produto[sku] ), "@Efeito", [Efeito Preco] ), NOT ISBLANK ( [@Efeito] ) )
+			VAR Total = COUNTROWS ( Produtos )
+			VAR Qtd = COUNTROWS ( FILTER ( Produtos, [@Efeito] < 0 ) ) + 0
+			RETURN
+			    SWITCH (
+			        TRUE (),
+			        ISBLANK ( SELECTEDVALUE ( Calendario[Ano] ) ), "selecione um único ano",
+			        ISBLANK ( Total ), "sem ano anterior para comparar",
+			        Qtd & " de " & Total & IF ( Total = 1, " produto", " produtos" )
+			    )
+		displayFolder: 5. Textos do design
+		lineageTag: b1e7d134-2a22-4132-b129-a5aa40f642c2
+
+	measure 'Titulo Pagina 3' =
+			VAR Ano = SELECTEDVALUE ( Calendario[Ano] )
+			VAR Base = [Ano Base]
+			VAR Produto = SELECTEDVALUE ( dim_produto[Produto Curto] )
+			VAR Atual = [PMP]
+			VAR Variacao = ROUND ( DIVIDE ( Atual, [PMP Base] ) - 1, 3 )
+			VAR Preco =
+			    Produto & ": R$ " & FORMAT ( Atual, "#,0.00", "pt-BR" )
+			        & IF ( ISBLANK ( Ano ), " na média de ", " em " ) & [Txt Periodo]
+			RETURN
+			    SWITCH (
+			        TRUE (),
+			        NOT HASONEVALUE ( dim_produto[sku] ), "Selecione um produto",
+			        ISBLANK ( Atual ), Produto & ": sem compras em " & [Txt Periodo],
+			        Ano = Base || ISBLANK ( [PMP Base] ), Preco,
+			        Variacao = 0, Preco & ", mesmo preço de " & Base,
+			        Preco & ", " & FORMAT ( ABS ( Variacao ), "0.0%", "pt-BR" )
+			            & IF ( Variacao > 0, " mais caro", " mais barato" ) & " que em " & Base
+			    )
+		displayFolder: 5. Textos do design
+		lineageTag: c42951fa-f8ef-4e1f-b8c8-d89263ec6bd0
+
+	measure 'Subtitulo Pagina 3' =
+			VAR UltimaData = MAX ( fato_compras[data_compra] )
+			VAR Mes = DATE ( YEAR ( UltimaData ), MONTH ( UltimaData ), 1 )
+			VAR Desvio = [Desvio Ultimo Mes]
+			RETURN
+			    IF (
+			        HASONEVALUE ( dim_produto[sku] ) && NOT ISBLANK ( Desvio ),
+			        "Em " & FORMAT ( Mes, "mmm/yyyy", "pt-BR" ) & ", o preço ficou "
+			            & IF (
+			                ROUND ( Desvio, 3 ) = 0,
+			                "igual à média móvel de 12 meses.",
+			                FORMAT ( ABS ( Desvio ), "0.0%", "pt-BR" )
+			                    & IF ( Desvio > 0, " acima", " abaixo" ) & " da média móvel de 12 meses."
+			            )
+			    )
+		displayFolder: 5. Textos do design
+		lineageTag: 99a92896-4e99-48e2-8a70-90835e9b8e56
+
+	measure 'Leg PMP' =
+			VAR Ano = SELECTEDVALUE ( Calendario[Ano] )
+			VAR Anterior = [PMP Ano Anterior]
+			RETURN
+			    SWITCH (
+			        TRUE (),
+			        NOT HASONEVALUE ( dim_produto[sku] ), "selecione um produto",
+			        ISBLANK ( [PMP] ), "sem compras no período",
+			        ISBLANK ( Ano ), "média ponderada de " & [Txt Periodo],
+			        ISBLANK ( Anterior ), "sem compras no ano anterior",
+			        FORMAT ( DIVIDE ( [PMP], Anterior ) - 1, "+0.0%;-0.0%;0.0%", "pt-BR" ) & " vs. " & ( Ano - 1 )
+			            & " (R$ " & FORMAT ( Anterior, "#,0.00", "pt-BR" ) & ")"
+			    )
+		displayFolder: 5. Textos do design
+		lineageTag: 4d984b24-c362-464b-bc60-6c5d4d9b30b5
+
+	measure 'Leg PMP Base' =
+			VAR Base = [Ano Base]
+			VAR Variacao = DIVIDE ( [PMP], [PMP Base] ) - 1
+			RETURN
+			    SWITCH (
+			        TRUE (),
+			        NOT HASONEVALUE ( dim_produto[sku] ), "selecione um produto",
+			        ISBLANK ( [PMP Base] ), "sem compras em " & Base,
+			        "média de " & Base
+			            & IF (
+			                SELECTEDVALUE ( Calendario[Ano] ) <> Base && NOT ISBLANK ( [PMP] ),
+			                " · " & FORMAT ( Variacao, "+0.0%;-0.0%;0.0%", "pt-BR" )
+			                    & IF ( HASONEVALUE ( Calendario[Ano] ), " até ", " na média de " ) & [Txt Periodo]
+			            )
+			    )
+		displayFolder: 5. Textos do design
+		lineageTag: b2487dae-22c8-441c-95a6-2d55fdf225d9
+
+	measure 'Leg Desvio Ultimo Mes' =
+			VAR UltimaData = MAX ( fato_compras[data_compra] )
+			VAR Mes = DATE ( YEAR ( UltimaData ), MONTH ( UltimaData ), 1 )
+			VAR PmpMes =
+			    CALCULATE ( [PMP], REMOVEFILTERS ( Calendario ), Calendario[Inicio Mes] = Mes )
+			VAR Media =
+			    CALCULATE ( [PMP 12M], REMOVEFILTERS ( Calendario ), Calendario[Inicio Mes] = Mes )
+			RETURN
+			    SWITCH (
+			        TRUE (),
+			        NOT HASONEVALUE ( dim_produto[sku] ), "selecione um produto",
+			        ISBLANK ( PmpMes ), "sem compras no período",
+			        FORMAT ( Mes, "mmm/yyyy", "pt-BR" ) & ": R$ " & FORMAT ( PmpMes, "#,0.00", "pt-BR" )
+			            & " vs. R$ " & FORMAT ( Media, "#,0.00", "pt-BR" )
+			    )
+		displayFolder: 5. Textos do design
+		lineageTag: 9173df84-7560-4800-9f33-4168f2239ad7
+
+	measure 'Leg Volume' =
+			VAR Compras = [Compras (registros)]
+			RETURN
+			    IF (
+			        ISBLANK ( Compras ),
+			        "sem compras no período",
+			        "unidades, em " & FORMAT ( Compras, "#,0", "pt-BR" ) & IF ( Compras = 1, " compra", " compras" )
+			    )
+		displayFolder: 5. Textos do design
+		lineageTag: 37c19129-b96d-47ff-903a-c7dda860592b
+
+	/// PMP só no último mês com compra; vazio nos demais pontos da linha.
+	measure 'Rotulo Ponta PMP' =
+			VAR UltimaData =
+			    CALCULATE ( MAX ( fato_compras[data_compra] ), REMOVEFILTERS ( Calendario ) )
+			RETURN
+			    IF (
+			        MIN ( Calendario[Data] ) <= UltimaData && MAX ( Calendario[Data] ) >= UltimaData,
+			        [PMP]
+			    )
+		formatString: "Mês "#,##0.00
+		displayFolder: 5. Textos do design
+		lineageTag: 3a66b4a3-89f2-4873-a9c4-cff409a61b5b
+
+	measure 'Rotulo Ponta PMP 12M' =
+			VAR UltimaData =
+			    CALCULATE ( MAX ( fato_compras[data_compra] ), REMOVEFILTERS ( Calendario ) )
+			RETURN
+			    IF (
+			        MIN ( Calendario[Data] ) <= UltimaData && MAX ( Calendario[Data] ) >= UltimaData,
+			        [PMP 12M]
+			    )
+		formatString: "12M "#,##0.00
+		displayFolder: 5. Textos do design
+		lineageTag: 4c6858f8-ebdf-4ced-a70d-b59f3a105a58
+
+	measure 'Subtitulo Fornecedores' =
+			VAR Qtd =
+			    COUNTROWS ( SUMMARIZE ( fato_compras, dim_fornecedor[fornecedor] ) )
+			RETURN
+			    IF (
+			        NOT ISBLANK ( [PMP] ),
+			        FORMAT ( Qtd, "#,0", "pt-BR" ) & IF ( Qtd = 1, " fornecedor em ", " fornecedores em " ) & [Txt Periodo]
+			            & IF ( Qtd = 1, ", comparado", ", comparados" ) & " ao PMP do produto (R$ " & FORMAT ( [PMP], "#,0.00", "pt-BR" ) & ")"
+			    )
+		displayFolder: 5. Textos do design
+		lineageTag: c1bca84b-72b5-48f4-aaff-cf27dd7100c1
+
+	/// IPCA acumulado em relação à média do ano-base, na mesma escala da Inflacao Acumulada.
+	measure 'IPCA Acumulado' = DIVIDE ( [IPCA Indice], 100 ) - 1
+		formatString: +0.0%;-0.0%;0.0%
+		displayFolder: 2. Índice
+		lineageTag: df33381b-4771-4337-aa63-b483eec439ee
+
+	/// Soma do efeito preço só dos produtos que encareceram.
+	measure 'Efeito Altas' = SUMX ( VALUES ( dim_produto[sku] ), MAX ( [Efeito Preco], 0 ) )
+		formatString: "R$" #,##0.00
+		displayFolder: 3. Efeito preço
+		lineageTag: ae195001-6df6-4179-b157-a6bc2d54c021
+
+	/// Soma do efeito preço só dos produtos que baratearam.
+	measure 'Efeito Quedas' = SUMX ( VALUES ( dim_produto[sku] ), MIN ( [Efeito Preco], 0 ) )
+		formatString: "R$" #,##0.00
+		displayFolder: 3. Efeito preço
+		lineageTag: 6b6f80a4-b069-4945-a246-c7a2585cfbf9
+
+	/// Valor absoluto do efeito preço, para o filtro dos 10 maiores.
+	measure 'Efeito Preco Abs' = ABS ( [Efeito Preco] )
+		formatString: "R$" #,##0.00
+		displayFolder: 3. Efeito preço
+		lineageTag: 06122b0a-78a4-42f0-8eb7-b3cf3528a27e
+
+	/// Desvio vs média de 12 meses, só no último mês com compra.
+	measure 'Desvio Ultimo Mes' =
+			VAR UltimaData = MAX ( fato_compras[data_compra] )
+			VAR Mes = DATE ( YEAR ( UltimaData ), MONTH ( UltimaData ), 1 )
+			RETURN
+			    CALCULATE (
+			        [Desvio vs Media 12M],
+			        REMOVEFILTERS ( Calendario ),
+			        Calendario[Inicio Mes] = Mes
+			    )
+		formatString: +0.0%;-0.0%;0.0%
+		displayFolder: 4. Alerta
+		lineageTag: 2a4d90b8-2f0a-4c35-aeab-61b67d83179d
+
+	/// PMP do fornecedor comparado ao PMP do produto entre todos os fornecedores.
+	measure 'PMP vs Media do Produto' =
+			VAR Media =
+			    CALCULATE ( [PMP], REMOVEFILTERS ( dim_fornecedor ) )
+			RETURN
+			    IF ( NOT ISBLANK ( [PMP] ), DIVIDE ( [PMP], Media ) - 1 )
+		formatString: +0.0%;-0.0%;0.0%
+		displayFolder: 4. Alerta
+		lineageTag: da9d574f-ea90-40e8-a11b-49b8376c7ed0
+
+	/// Verde se a inflação acumulada é negativa, laranja se é positiva, cinza se é zero (ano-base).
+	measure 'Cor Inflacao' =
+			VAR Valor = [Inflacao Acumulada]
+			RETURN
+			    SWITCH (
+			        TRUE (),
+			        Valor < 0, "#0B7A75",
+			        Valor > 0, "#C2501E",
+			        "#7C8894"
+			    )
+		displayFolder: 5. Textos do design
+		lineageTag: 23238761-f886-4ef4-bdbf-bebaac8ba8bb
+
+	/// Verde se a cesta está abaixo do IPCA, laranja se está acima, cinza se é igual.
+	measure 'Cor Diferenca IPCA' =
+			VAR Valor = ROUND ( [Inflacao Cesta vs IPCA (p.p.)], 1 )
+			RETURN
+			    SWITCH (
+			        TRUE (),
+			        Valor < 0, "#0B7A75",
+			        Valor > 0, "#C2501E",
+			        "#7C8894"
+			    )
+		displayFolder: 5. Textos do design
+		lineageTag: 8269922f-2a9b-408e-b04a-c4a51a3a3f06
+
+	/// Auxiliar das legendas: ano ou anos selecionados, em texto.
+	measure 'Txt Periodo' =
+			VAR Primeiro = MIN ( Calendario[Ano] )
+			VAR Ultimo = MAX ( Calendario[Ano] )
+			VAR Qtd = COUNTROWS ( VALUES ( Calendario[Ano] ) )
+			RETURN
+			    SWITCH (
+			        TRUE (),
+			        Qtd = 1, "" & Primeiro,
+			        Qtd = Ultimo - Primeiro + 1, Primeiro & " a " & Ultimo,
+			        CONCATENATEX ( VALUES ( Calendario[Ano] ), Calendario[Ano], ", ", Calendario[Ano], ASC )
+			    )
+		isHidden
+		displayFolder: 5. Textos do design
+		lineageTag: 6f44a91d-d410-4ed0-a3d1-73b8e912b398
+
+	/// Auxiliar das legendas: nome da categoria filtrada, 'seleção' se houver mais de uma, 'cesta' sem filtro.
+	measure 'Txt Recorte' =
+			VAR Qtd = COUNTROWS ( VALUES ( dim_produto[categoria] ) )
+			VAR Total = COUNTROWS ( ALL ( dim_produto[categoria] ) )
+			RETURN
+			    SWITCH (
+			        TRUE (),
+			        NOT ISFILTERED ( dim_produto[categoria] ) || Qtd = Total, "cesta",
+			        Qtd = 1, SELECTEDVALUE ( dim_produto[categoria] ),
+			        "seleção"
+			    )
+		isHidden
+		displayFolder: 5. Textos do design
+		lineageTag: 53077bdf-2fdd-47b8-8024-1be4f989b5c5
+
+	/// Verde se o efeito preço é negativo, laranja se é positivo, cinza se é zero ou vazio.
+	measure 'Cor Efeito Preco' =
+			VAR Valor = [Efeito Preco]
+			RETURN
+			    SWITCH (
+			        TRUE (),
+			        Valor < 0, "#0B7A75",
+			        Valor > 0, "#C2501E",
+			        "#7C8894"
+			    )
+		displayFolder: 5. Textos do design
+		lineageTag: bf85fba8-3eb4-4c88-8aa6-ef22f8c65c51
+
+	/// Verde se o preço caiu vs. ano anterior, laranja se subiu, cinza se ficou igual ou não há comparação.
+	measure 'Cor Variacao' =
+			VAR Valor = ROUND ( [Variacao de Preco vs Ano Anterior], 3 )
+			RETURN
+			    SWITCH (
+			        TRUE (),
+			        Valor < 0, "#0B7A75",
+			        Valor > 0, "#C2501E",
+			        "#7C8894"
+			    )
+		displayFolder: 5. Textos do design
+		lineageTag: edd4768d-c939-44d1-bfa9-f421643b33a6
+
+	/// Verde se o último mês ficou abaixo da média de 12 meses, laranja se ficou acima, cinza se igual.
+	measure 'Cor Desvio Ultimo Mes' =
+			VAR Valor = ROUND ( [Desvio Ultimo Mes], 3 )
+			RETURN
+			    SWITCH (
+			        TRUE (),
+			        Valor < 0, "#0B7A75",
+			        Valor > 0, "#C2501E",
+			        "#7C8894"
+			    )
+		displayFolder: 5. Textos do design
+		lineageTag: 6e6359b5-8590-43b3-9045-0a44782374ab
+
+	/// Verde se o fornecedor cobra menos que a média do produto, laranja se cobra mais, cinza se igual.
+	measure 'Cor PMP vs Media' =
+			VAR Valor = ROUND ( [PMP vs Media do Produto], 3 )
+			RETURN
+			    SWITCH (
+			        TRUE (),
+			        Valor < 0, "#0B7A75",
+			        Valor > 0, "#C2501E",
+			        "#7C8894"
+			    )
+		displayFolder: 5. Textos do design
+		lineageTag: 47a5b5d5-217f-4f5b-840a-8048dacdacbc
+
+	column Oculta
+		isHidden
+		lineageTag: f6980e52-28ac-4d82-ba79-c59b7c5182c2
+		isNameInferred
+		sourceColumn: [Oculta]
+
+	partition _Medidas = calculated
+		mode: import
+		source = ROW ( "Oculta", BLANK () )
+

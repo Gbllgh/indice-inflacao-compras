@@ -1,0 +1,11 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/gitIntegration/platformProperties/2.0.0/schema.json",
+  "metadata": {
+    "type": "SemanticModel",
+    "displayName": "indice_inflacao_compras"
+  },
+  "config": {
+    "version": "2.0",
+    "logicalId": "d383c3c5-fb23-4945-a066-106484184d6a"
+  }
+}
