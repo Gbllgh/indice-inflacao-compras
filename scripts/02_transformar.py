@@ -27,8 +27,11 @@ TABELAS_GABARITO = [
 ]
 
 
-def exportar(con: duckdb.DuckDBPyConnection, tabela: str, pasta: Path, casas: int | None = None) -> None:
-    df = con.execute(f"FROM {tabela}").df()
+def exportar(con: duckdb.DuckDBPyConnection, tabela: str, pasta: Path, casas: int | None = None,
+             ordenar: bool = False) -> None:
+    # ordem fixa das linhas: sem isso, o DuckDB pode mudar a ordem a cada execução
+    ordem = " ORDER BY ALL" if ordenar else ""
+    df = con.execute(f"FROM {tabela}{ordem}").df()
     if casas is not None:
         df = df.round(casas)
     # utf-8-sig: o Power BI e o Excel reconhecem os acentos automaticamente
@@ -53,11 +56,11 @@ def main() -> None:
 
     print("\nExportando modelo:")
     for tabela in TABELAS_MODELO:
-        exportar(con, tabela, TRATADOS)
+        exportar(con, tabela, TRATADOS, ordenar=True)
 
     print("\nExportando gabarito (números de controle):")
     for tabela in TABELAS_GABARITO:
-        exportar(con, tabela, GABARITO, casas=4)
+        exportar(con, tabela, GABARITO, casas=4, ordenar=tabela == "ref_sku")
 
 
 if __name__ == "__main__":
