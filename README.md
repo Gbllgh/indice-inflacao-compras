@@ -4,6 +4,8 @@ Quanto os preços pagos pelos materiais de consumo realmente subiram? A inflaç�
 
 O projeto reproduz, com **dados públicos**, um tipo de análise que desenvolvi profissionalmente em Power BI sobre dados de compras de um ERP (TOTVS Protheus). Os dados da empresa são confidenciais; aqui a fonte são as compras públicas registradas no Compras.gov.br por órgãos federais, estaduais e municipais.
 
+**Período dos dados:** compras de jan/2022 a nov/2026 e IPCA até out/2026. Dados baixados em 10/12/2026.
+
 **Ferramentas:** Python · SQL (DuckDB) · Power BI · DAX · Git
 
 ---
@@ -127,7 +129,7 @@ Parte da diferença para o IPCA vem, portanto, de mudanças nos estados que comp
 - O valor é homologado, não gasto efetivo: 71% dele vem de registro de preços, em que a quantidade é uma estimativa da ata, não o volume entregue.
 - O índice trimestral oscila muito. Conforme a regra de limpeza, o do 4º trimestre de 2026 varia de 103 a 123 (IPCA: 121). Por isso as conclusões usam a média do ano; a de 2026 ficou abaixo do IPCA em todas as regras testadas.
 - O sinal do efeito preço de 2026 também depende da limpeza. O resultado deve ser lido como estabilidade, não como alta.
-- Os dados foram baixados em 10/12/2026. Compras recentes ainda estavam sendo registradas, então nov/2026 está incompleto.
+- Os dados foram baixados em 10/12/2026. Compras recentes ainda estavam sendo registradas, então nov/2026 está incompleto. O IPCA de novembro ainda não estava disponível: com ele, a alta do IPCA iria de 19,4% para 19,6%, sem mudar a conclusão.
 - Parte dos fornecedores é pessoa física ou MEI. O CPF deles está mascarado nos dados tratados.
 - A cesta é uma amostra de materiais de consumo, não representa todo o gasto público.
 
