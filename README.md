@@ -104,6 +104,23 @@ O peso $w_i$ é o gasto com o produto em 2022. Só entram produtos comprados no 
 
 A conclusão sobre a média de 2026 resiste aos dois testes. A do trimestre e o sinal do efeito preço, não.
 
+### Comparação entre estados
+
+`scripts/04_comparacao_estados.py` responde a três perguntas que não estão nas páginas do relatório. O intervalo de 95% usa 1.000 reamostras das unidades compradoras.
+
+**O resultado muda se eu comparar só compras do mesmo estado?** Muda o tamanho, não a direção:
+
+| Comparação, 2022 a 2026 | Variação | Intervalo de 95% | IPCA |
+|---|---:|---:|---:|
+| Todas as compras (relatório) | +8,5% | 4,1% a 14,9% | +19,4% |
+| Só compras do mesmo estado | +14,0% | 10,4% a 19,9% | +19,4% |
+
+Parte da diferença para o IPCA vem, portanto, de mudanças nos estados que compraram. No segundo caso, o limite superior do intervalo encosta no IPCA.
+
+**Que produtos mais mudaram de preço?** O café subiu 65% (intervalo de 41% a 96%), a água mineral subiu 17% (8% a 29%) e o açúcar caiu 15% (-20% a -6%). Dos 51 produtos comparáveis, 29 estavam mais baratos em 2026 do que em 2022.
+
+**Quanto o preço varia entre estados?** Em 2026, o preço mediano do galão de água de 20 L foi de R$ 7,50 em Pernambuco (68 compras) a R$ 16,70 em Santa Catarina (51 compras), entre os estados com pelo menos 15 compras. A diferença inclui frete, quantidade e condições de cada contrato.
+
 ### Limitações
 
 - Preços de compras públicas incluem frete e condições regionais. Não são preços de varejo.
@@ -125,6 +142,7 @@ pip install -r requirements.txt
 python scripts/01_baixar_dados.py   # ~5 min: baixa os dados das APIs públicas
 python scripts/02_transformar.py    # executa o SQL e gera dados/tratados
 python scripts/03_teste_robustez.py # opcional: testa se as conclusões resistem a outras regras
+python scripts/04_comparacao_estados.py # opcional: compara estados e grupos de produto
 ```
 
 O botão Atualizar do Power BI só relê os CSVs. Para incluir meses novos, mude a data final em `scripts/01_baixar_dados.py` (`DATA_FIM`) e em `sql/03_limpeza.sql`, e rode os dois scripts antes. A tabela Calendário vai até dez/2026.
@@ -141,7 +159,7 @@ Para abrir o relatório, use `powerbi/indice_inflacao_compras.pbip` e aponte o p
 │   ├── referencia/      cesta de produtos e nomes amigáveis
 │   └── tratados/        modelo estrela (CSV) + gabarito de validação
 ├── sql/                 transformações (DuckDB)
-├── scripts/             download, orquestração e teste de robustez (Python)
+├── scripts/             download, orquestração e análises complementares (Python)
 ├── dax/medidas.dax      tabela Calendário e medidas DAX
 ├── docs/                roteiro do Power BI e imagens do relatório
 └── powerbi/             relatório em formato PBIP
