@@ -207,7 +207,7 @@ RETURN
 
 // IPCA acumulado em relação à média do ano-base, na mesma escala da Inflacao Acumulada.
 IPCA Acumulado =
-DIVIDE ( [IPCA Indice], 100 ) - 1
+IF ( NOT ISBLANK ( [IPCA Indice] ), DIVIDE ( [IPCA Indice], 100 ) - 1 )
 
 // Soma do efeito preço só dos produtos que encareceram.
 Efeito Altas =

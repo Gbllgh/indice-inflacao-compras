@@ -583,7 +583,7 @@ table _Medidas
 		lineageTag: c1bca84b-72b5-48f4-aaff-cf27dd7100c1
 
 	/// IPCA acumulado em relação à média do ano-base, na mesma escala da Inflacao Acumulada.
-	measure 'IPCA Acumulado' = DIVIDE ( [IPCA Indice], 100 ) - 1
+	measure 'IPCA Acumulado' = IF ( NOT ISBLANK ( [IPCA Indice] ), DIVIDE ( [IPCA Indice], 100 ) - 1 )
 		formatString: +0.0%;-0.0%;0.0%
 		displayFolder: 2. Índice
 		lineageTag: df33381b-4771-4337-aa63-b483eec439ee
