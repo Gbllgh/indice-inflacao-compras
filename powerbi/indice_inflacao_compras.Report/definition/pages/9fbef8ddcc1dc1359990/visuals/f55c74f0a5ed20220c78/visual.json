@@ -302,6 +302,26 @@
             }
           }
         }
+      ],
+      "title": [
+        {
+          "properties": {
+            "show": {
+              "expr": {
+                "Literal": {
+                  "Value": "false"
+                }
+              }
+            },
+            "text": {
+              "expr": {
+                "Literal": {
+                  "Value": "''"
+                }
+              }
+            }
+          }
+        }
       ]
     },
     "drillFilterOtherVisuals": true
@@ -408,6 +428,76 @@
             }
           ]
         }
+      },
+      {
+        "name": "7ce7fd2b630bc8458e4a",
+        "field": {
+          "Measure": {
+            "Expression": {
+              "SourceRef": {
+                "Entity": "_Medidas"
+              }
+            },
+            "Property": "PMP Ano Anterior"
+          }
+        },
+        "type": "Advanced"
+      },
+      {
+        "name": "bb6523972dca044c80de",
+        "field": {
+          "Measure": {
+            "Expression": {
+              "SourceRef": {
+                "Entity": "_Medidas"
+              }
+            },
+            "Property": "PMP"
+          }
+        },
+        "type": "Advanced"
+      },
+      {
+        "name": "6b011030dd872405ea33",
+        "field": {
+          "Measure": {
+            "Expression": {
+              "SourceRef": {
+                "Entity": "_Medidas"
+              }
+            },
+            "Property": "Variacao de Preco vs Ano Anterior"
+          }
+        },
+        "type": "Advanced"
+      },
+      {
+        "name": "51f512a4d62509e50712",
+        "field": {
+          "Measure": {
+            "Expression": {
+              "SourceRef": {
+                "Entity": "_Medidas"
+              }
+            },
+            "Property": "Quantidade"
+          }
+        },
+        "type": "Advanced"
+      },
+      {
+        "name": "afdeb1ce3310d1896a88",
+        "field": {
+          "Measure": {
+            "Expression": {
+              "SourceRef": {
+                "Entity": "_Medidas"
+              }
+            },
+            "Property": "Efeito Preco"
+          }
+        },
+        "type": "Advanced"
       }
     ]
   }

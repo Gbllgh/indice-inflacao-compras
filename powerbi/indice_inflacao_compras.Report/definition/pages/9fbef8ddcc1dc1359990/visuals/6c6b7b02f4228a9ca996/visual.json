@@ -334,6 +334,20 @@
             }
           ]
         }
+      },
+      {
+        "name": "4ce12a70526b0bcc0806",
+        "field": {
+          "Measure": {
+            "Expression": {
+              "SourceRef": {
+                "Entity": "_Medidas"
+              }
+            },
+            "Property": "Efeito Preco"
+          }
+        },
+        "type": "Advanced"
       }
     ]
   }

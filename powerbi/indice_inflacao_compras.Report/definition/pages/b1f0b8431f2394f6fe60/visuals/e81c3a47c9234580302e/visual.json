@@ -508,23 +508,5 @@
       ]
     },
     "drillFilterOtherVisuals": true
-  },
-  "filterConfig": {
-    "filters": [
-      {
-        "name": "e3afcbb1bd60a0bd83d9",
-        "field": {
-          "Column": {
-            "Expression": {
-              "SourceRef": {
-                "Entity": "dim_produto"
-              }
-            },
-            "Property": "Produto Curto"
-          }
-        },
-        "type": "Categorical"
-      }
-    ]
   }
 }

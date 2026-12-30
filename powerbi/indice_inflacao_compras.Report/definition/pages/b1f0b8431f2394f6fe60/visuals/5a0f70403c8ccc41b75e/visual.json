@@ -4,10 +4,10 @@
   "position": {
     "x": 1148,
     "y": 362,
-    "z": 11000,
+    "z": 10000,
     "height": 687,
     "width": 732,
-    "tabOrder": 11000
+    "tabOrder": 10000
   },
   "visual": {
     "visualType": "tableEx",
@@ -315,11 +315,92 @@
                   "Property": "Subtitulo Fornecedores"
                 }
               }
+            },
+            "fontFamily": {
+              "expr": {
+                "Literal": {
+                  "Value": "'Cambria'"
+                }
+              }
             }
           }
         }
       ]
     },
     "drillFilterOtherVisuals": true
+  },
+  "filterConfig": {
+    "filters": [
+      {
+        "name": "a831ab120230ca06c5c1",
+        "field": {
+          "Column": {
+            "Expression": {
+              "SourceRef": {
+                "Entity": "dim_fornecedor"
+              }
+            },
+            "Property": "fornecedor"
+          }
+        },
+        "type": "Categorical"
+      },
+      {
+        "name": "42d011da8eee35056308",
+        "field": {
+          "Measure": {
+            "Expression": {
+              "SourceRef": {
+                "Entity": "_Medidas"
+              }
+            },
+            "Property": "Compras (registros)"
+          }
+        },
+        "type": "Advanced"
+      },
+      {
+        "name": "3bec2bb0ad4d6c7e71a9",
+        "field": {
+          "Measure": {
+            "Expression": {
+              "SourceRef": {
+                "Entity": "_Medidas"
+              }
+            },
+            "Property": "Quantidade"
+          }
+        },
+        "type": "Advanced"
+      },
+      {
+        "name": "3b43d7a8d7e0de1bd167",
+        "field": {
+          "Measure": {
+            "Expression": {
+              "SourceRef": {
+                "Entity": "_Medidas"
+              }
+            },
+            "Property": "PMP"
+          }
+        },
+        "type": "Advanced"
+      },
+      {
+        "name": "05e7e65011597203e1b0",
+        "field": {
+          "Measure": {
+            "Expression": {
+              "SourceRef": {
+                "Entity": "_Medidas"
+              }
+            },
+            "Property": "PMP vs Media do Produto"
+          }
+        },
+        "type": "Advanced"
+      }
+    ]
   }
 }

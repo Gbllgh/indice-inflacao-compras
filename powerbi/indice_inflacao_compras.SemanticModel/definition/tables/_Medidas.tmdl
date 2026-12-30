@@ -227,8 +227,6 @@ table _Medidas
 	measure 'Leg Inflacao Cesta' =
 			VAR Ano = SELECTEDVALUE ( Calendario[Ano] )
 			VAR Base = [Ano Base]
-			VAR Anterior =
-			    CALCULATE ( [Indice de Preco], REMOVEFILTERS ( Calendario ), Calendario[Ano] = Ano - 1 )
 			RETURN
 			    SWITCH (
 			        TRUE (),
@@ -236,10 +234,6 @@ table _Medidas
 			        ISBLANK ( Ano ), [Txt Periodo] & " vs. média de " & Base,
 			        Ano = Base, "ano-base da comparação",
 			        "vs. média de " & Base
-			            & IF (
-			                Ano - 1 <> Base && NOT ISBLANK ( Anterior ),
-			                " · em " & ( Ano - 1 ) & ": " & FORMAT ( Anterior / 100 - 1, "+0.0%;-0.0%;0.0%", "pt-BR" )
-			            )
 			    )
 		displayFolder: 5. Textos do design
 		lineageTag: 323b34e8-41d6-4a32-8208-0e4891ba3e2e
@@ -247,8 +241,6 @@ table _Medidas
 	measure 'Leg IPCA' =
 			VAR Ano = SELECTEDVALUE ( Calendario[Ano] )
 			VAR Base = [Ano Base]
-			VAR Anterior =
-			    CALCULATE ( [IPCA Indice], REMOVEFILTERS ( Calendario ), Calendario[Ano] = Ano - 1 )
 			RETURN
 			    SWITCH (
 			        TRUE (),
@@ -256,22 +248,13 @@ table _Medidas
 			        ISBLANK ( Ano ), [Txt Periodo] & " vs. média de " & Base,
 			        Ano = Base, "ano-base da comparação",
 			        "vs. média de " & Base
-			            & IF (
-			                Ano - 1 <> Base && NOT ISBLANK ( Anterior ),
-			                " · em " & ( Ano - 1 ) & ": " & FORMAT ( Anterior / 100 - 1, "+0.0%;-0.0%;0.0%", "pt-BR" )
-			            )
 			    )
 		displayFolder: 5. Textos do design
 		lineageTag: 33deeaf5-008a-45a5-bb55-932b26fdb776
 
 	measure 'Leg Diferenca IPCA' =
 			VAR Ano = SELECTEDVALUE ( Calendario[Ano] )
-			VAR Base = [Ano Base]
 			VAR Atual = ROUND ( [Inflacao Cesta vs IPCA (p.p.)], 1 )
-			VAR IndiceAnterior =
-			    CALCULATE ( [Indice de Preco], REMOVEFILTERS ( Calendario ), Calendario[Ano] = Ano - 1 )
-			VAR DiferencaAnterior =
-			    CALCULATE ( [Inflacao Cesta vs IPCA (p.p.)], REMOVEFILTERS ( Calendario ), Calendario[Ano] = Ano - 1 )
 			VAR Situacao =
 			    SWITCH ( TRUE (), Atual < 0, "abaixo do IPCA", Atual > 0, "acima do IPCA", "igual ao IPCA" )
 			RETURN
@@ -279,12 +262,8 @@ table _Medidas
 			        TRUE (),
 			        ISBLANK ( [Indice de Preco] ), "sem compras comparáveis",
 			        ISBLANK ( Ano ), Situacao & " em " & [Txt Periodo],
-			        Ano = Base, "ano-base da comparação",
+			        Ano = [Ano Base], "ano-base da comparação",
 			        Situacao
-			            & IF (
-			                Ano - 1 <> Base && NOT ISBLANK ( IndiceAnterior ),
-			                " · em " & ( Ano - 1 ) & ": " & FORMAT ( DiferencaAnterior, "+0.0;-0.0;0.0", "pt-BR" ) & " p.p."
-			            )
 			    )
 		displayFolder: 5. Textos do design
 		lineageTag: 06e963b6-6329-4826-8e1d-3dcdf8ba58df
@@ -423,15 +402,12 @@ table _Medidas
 
 	measure 'Leg Variacao de Preco' =
 			VAR Ano = SELECTEDVALUE ( Calendario[Ano] )
-			VAR Anterior =
-			    CALCULATE ( [Variacao de Preco vs Ano Anterior], REMOVEFILTERS ( Calendario ), Calendario[Ano] = Ano - 1 )
 			RETURN
 			    SWITCH (
 			        TRUE (),
 			        ISBLANK ( Ano ), "selecione um único ano",
 			        ISBLANK ( [Efeito Preco] ), "sem ano anterior para comparar",
 			        "vs. " & ( Ano - 1 )
-			            & IF ( NOT ISBLANK ( Anterior ), " · em " & ( Ano - 1 ) & ": " & FORMAT ( Anterior, "+0.0%;-0.0%;0.0%", "pt-BR" ) )
 			    )
 		displayFolder: 5. Textos do design
 		lineageTag: 48f4cbc1-682d-4ce5-bb85-ca0260a66b21
@@ -762,6 +738,143 @@ table _Medidas
 			    )
 		displayFolder: 5. Textos do design
 		lineageTag: 47a5b5d5-217f-4f5b-840a-8048dacdacbc
+
+	/// Mediana do preço unitário das compras. Só no nível de produto (SKU).
+	measure 'Preco Mediano' =
+			IF (
+			    HASONEVALUE ( dim_produto[sku] ),
+			    MEDIAN ( fato_compras[preco_unitario] )
+			)
+		formatString: "R$" #,##0.00
+		displayFolder: 6. Média x Mediana
+		lineageTag: af2b6ca9-3607-472f-a399-12d5296b168f
+
+	/// Mesmo índice do relatório (base 2022 = 100, mesmos pesos), com a mediana no lugar do PMP.
+	measure 'Indice Mediana' =
+			VAR AnoBase = [Ano Base]
+			VAR Produtos =
+			    ADDCOLUMNS (
+			        VALUES ( dim_produto[sku] ),
+			        "@Med", [Preco Mediano],
+			        "@MedBase", CALCULATE ( [Preco Mediano], REMOVEFILTERS ( Calendario ), Calendario[Ano] = AnoBase ),
+			        "@Peso", [Gasto Base]
+			    )
+			VAR Pareados =
+			    FILTER ( Produtos, NOT ISBLANK ( [@Med] ) && NOT ISBLANK ( [@MedBase] ) )
+			RETURN
+			    DIVIDE (
+			        SUMX ( Pareados, [@Peso] * DIVIDE ( [@Med], [@MedBase] ) ),
+			        SUMX ( Pareados, [@Peso] )
+			    ) * 100
+		formatString: #,##0.0
+		displayFolder: 6. Média x Mediana
+		lineageTag: 0828a696-b4bb-40cf-8d9e-fc2b40d040e4
+
+	/// Variação acumulada desde o ano-base, calculada pela mediana.
+	measure 'Inflacao Mediana' = DIVIDE ( [Indice Mediana], 100 ) - 1
+		formatString: +0.0%;-0.0%;0.0%
+		displayFolder: 6. Média x Mediana
+		lineageTag: 1dbbcc75-e855-4d44-bc6e-fdd9ee3b1300
+
+	/// Diferença entre a inflação pela mediana e pela média ponderada.
+	measure 'Mediana vs Media (p.p.)' =
+			IF (
+			    NOT ISBLANK ( [Indice Mediana] ) && NOT ISBLANK ( [Indice de Preco] ),
+			    [Indice Mediana] - [Indice de Preco]
+			)
+		formatString: +0.0" p.p.";-0.0" p.p.";0.0" p.p."
+		displayFolder: 6. Média x Mediana
+		lineageTag: da41b59f-3ff7-46ef-b541-7650f4aa36b3
+
+	/// Mesmo valor de Rotulo Ponta Cesta, com o nome usado na página 4.
+	measure 'Rotulo Ponta Media' = [Rotulo Ponta Cesta]
+		formatString: "Média "#,##0.0
+		displayFolder: 6. Média x Mediana
+		lineageTag: 2633a942-9ada-478d-9b05-24d18bc5563e
+
+	/// Índice pela mediana só no último período com compra; vazio nos demais pontos da linha.
+	measure 'Rotulo Ponta Mediana' =
+			VAR UltimaData =
+			    CALCULATE ( MAX ( fato_compras[data_compra] ), REMOVEFILTERS ( Calendario ) )
+			RETURN
+			    IF (
+			        MIN ( Calendario[Data] ) <= UltimaData && MAX ( Calendario[Data] ) >= UltimaData,
+			        [Indice Mediana]
+			    )
+		formatString: "Mediana "#,##0.0
+		displayFolder: 6. Média x Mediana
+		lineageTag: de93927b-e000-4109-a20e-d78876c3b44b
+
+	/// Conclusão da página 4: a média e a mediana ficam do mesmo lado do IPCA?
+	measure 'Titulo Pagina 4' =
+			VAR Base = [Ano Base]
+			VAR Recorte = [Txt Recorte]
+			VAR Prefixo =
+			    SWITCH ( Recorte, "cesta", "", "seleção", "Categorias selecionadas: ", Recorte & ": " )
+			VAR Pela = IF ( Recorte = "cesta", "Pela", "pela" )
+			VAR So = IF ( Recorte = "cesta", "Só", "só" )
+			VAR DifMedia = ROUND ( [Indice de Preco] - [IPCA Indice], 1 )
+			VAR DifMediana = ROUND ( [Indice Mediana] - [IPCA Indice], 1 )
+			RETURN
+			    SWITCH (
+			        TRUE (),
+			        ISBLANK ( [Indice de Preco] ) || ISBLANK ( [Indice Mediana] ), "Sem compras comparáveis no período selecionado",
+			        SELECTEDVALUE ( Calendario[Ano] ) = Base, Base & " é o ano-base da comparação",
+			        ISBLANK ( [IPCA Indice] ), "IPCA ainda não disponível no período selecionado",
+			        DifMedia < 0 && DifMediana < 0, Prefixo & Pela & " média e pela mediana, os preços ficaram abaixo do IPCA",
+			        DifMedia > 0 && DifMediana > 0, Prefixo & Pela & " média e pela mediana, os preços ficaram acima do IPCA",
+			        DifMediana > 0, Prefixo & So & " pela mediana os preços ficaram acima do IPCA",
+			        DifMedia > 0, Prefixo & So & " pela média os preços ficaram acima do IPCA",
+			        Prefixo & Pela & " média e pela mediana, os preços não passaram do IPCA"
+			    )
+		displayFolder: 6. Média x Mediana
+		lineageTag: 3925994a-8c75-4f94-bd67-302c8d03530d
+
+	measure 'Subtitulo Pagina 4' =
+			VAR Mascara = "+0.0%;-0.0%;0.0%"
+			RETURN
+			    IF (
+			        NOT ISBLANK ( [Indice Mediana] ),
+			        IF (
+			            SELECTEDVALUE ( Calendario[Ano] ) = [Ano Base],
+			            "Os outros anos são comparados com o preço de " & [Ano Base] & ".",
+			            [Txt Periodo] & " vs. " & [Ano Base]
+			                & ": média " & FORMAT ( [Inflacao Acumulada], Mascara, "pt-BR" )
+			                & ", mediana " & FORMAT ( [Inflacao Mediana], Mascara, "pt-BR" )
+			                & ", IPCA " & FORMAT ( [IPCA Acumulado], Mascara, "pt-BR" )
+			                & ". A mediana é o preço do meio: um contrato muito caro quase não a altera."
+			        )
+			    )
+		displayFolder: 6. Média x Mediana
+		lineageTag: f269c4a1-ae90-4b8c-acc7-988921131367
+
+	measure 'Leg Mediana' =
+			VAR Ano = SELECTEDVALUE ( Calendario[Ano] )
+			VAR Base = [Ano Base]
+			RETURN
+			    SWITCH (
+			        TRUE (),
+			        ISBLANK ( [Indice Mediana] ), "sem compras comparáveis",
+			        ISBLANK ( Ano ), [Txt Periodo] & " vs. mediana de " & Base,
+			        Ano = Base, "ano-base da comparação",
+			        "vs. mediana de " & Base
+			    )
+		displayFolder: 6. Média x Mediana
+		lineageTag: f95fdfa6-158e-4809-b5fb-3b975b75f6b3
+
+	measure 'Leg Mediana vs Media' =
+			VAR Diferenca = ROUND ( [Mediana vs Media (p.p.)], 1 )
+			RETURN
+			    SWITCH (
+			        TRUE (),
+			        ISBLANK ( [Mediana vs Media (p.p.)] ), "sem compras comparáveis",
+			        SELECTEDVALUE ( Calendario[Ano] ) = [Ano Base], "ano-base da comparação",
+			        Diferenca > 0, "mediana acima da média",
+			        Diferenca < 0, "mediana abaixo da média",
+			        "mediana igual à média"
+			    )
+		displayFolder: 6. Média x Mediana
+		lineageTag: 3617e0aa-2e2c-424e-ba09-303a1048d914
 
 	column Oculta
 		isHidden

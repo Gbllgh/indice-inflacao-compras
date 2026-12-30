@@ -17,6 +17,7 @@ O projeto reproduz, com **dados públicos**, um tipo de análise que desenvolvi 
 - Na média de 2026, os preços da cesta estavam **8,5%** acima da média de 2022, contra **19,4%** do IPCA. Os preços de compra ficaram abaixo da inflação oficial em todos os anos, de 2023 a 2026.
 - O comportamento muda muito entre categorias. O preço médio do **açúcar** caiu entre 7% e 16% de 2025 para 2026, conforme o item, enquanto a **água mineral em galão de 20 L** (o item com maior gasto da cesta) subiu 5,8%.
 - De 2025 para 2026, os preços ficaram **praticamente estáveis** (+0,6%): as altas da água e de alguns itens de limpeza foram compensadas pela queda do açúcar e do papel toalha.
+- A conclusão se mantém com outra conta: usando a **mediana** no lugar do preço médio, a cesta subiu **11,3%**, ainda abaixo do IPCA.
 
 ## O relatório
 
@@ -31,6 +32,10 @@ O projeto reproduz, com **dados públicos**, um tipo de análise que desenvolvi 
 **Detalhes do produto:** a evolução do preço de um item e os fornecedores acima ou abaixo da média.
 
 ![Página Detalhes do produto: água mineral em galão de 20 L](docs/img/detalhe_produto.png)
+
+**Média x Mediana:** o resultado muda se o preço médio for trocado pela mediana?
+
+![Página Média x Mediana: índice da cesta calculado pelas duas medidas, comparado ao IPCA](docs/img/media_mediana.png)
 
 ---
 
@@ -106,6 +111,22 @@ O peso $w_i$ é o gasto com o produto em 2022. Só entram produtos comprados no 
 
 A conclusão sobre a média de 2026 resiste aos dois testes. A do trimestre e o sinal do efeito preço, não.
 
+### Média ou mediana?
+
+O PMP é uma média, e um contrato muito caro pode puxá-la para cima. A mediana é o preço do meio e quase não muda nesse caso. `scripts/05_media_mediana.py` refaz o índice com a mediana, mantendo os mesmos produtos e pesos:
+
+| Variação, 2022 a 2026 | Média (PMP) | Mediana |
+|---|---:|---:|
+| Cesta | +8,5% | +11,3% |
+| Café | +65,4% | +81,0% |
+| Água mineral | +17,2% | +23,9% |
+| Açúcar | -14,7% | -21,4% |
+| IPCA | +19,4% | +19,4% |
+
+A cesta fica abaixo do IPCA pelas duas contas, em todos os anos. A alta do café não vem de contratos fora da curva: pela mediana, ela é ainda maior. Já na categoria Copa as duas medidas discordam em 2026: +16,8% pela média e +21,1% pela mediana, uma abaixo e a outra acima do IPCA.
+
+As duas contas usam a base já sem os preços atípicos. A mediana dá o mesmo peso a cada compra, grande ou pequena, enquanto o PMP pesa pela quantidade. Por isso o relatório usa o PMP como medida principal.
+
 ### Comparação entre estados
 
 `scripts/04_comparacao_estados.py` responde a três perguntas que não estão nas páginas do relatório. O intervalo de 95% usa 1.000 reamostras das unidades compradoras.
@@ -145,6 +166,7 @@ python scripts/01_baixar_dados.py   # ~5 min: baixa os dados das APIs públicas
 python scripts/02_transformar.py    # executa o SQL e gera dados/tratados
 python scripts/03_teste_robustez.py # opcional: testa se as conclusões resistem a outras regras
 python scripts/04_comparacao_estados.py # opcional: compara estados e grupos de produto
+python scripts/05_media_mediana.py  # opcional: refaz o índice com a mediana
 ```
 
 O botão Atualizar do Power BI só relê os CSVs. Para incluir meses novos, mude a data final em `scripts/01_baixar_dados.py` (`DATA_FIM`) e em `sql/03_limpeza.sql`, e rode os dois scripts antes. A tabela Calendário vai até dez/2026.

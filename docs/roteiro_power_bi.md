@@ -55,11 +55,11 @@ A `dim_ipca` fica **sem relacionamento**: a medida `IPCA Indice` aplica o filtro
 3. Copie o campo **Formato** de cada medida da lista no fim do arquivo. Exemplo: `+0.0%;-0.0%;0.0%` mostra o sinal nas porcentagens.
 4. Em `dim_produto`, crie a coluna calculada `Produto Curto`, que está no mesmo arquivo. Ela encurta os nomes para caber nos gráficos.
 
-> **Atenção:** se o Power BI apagar o formato com "p.p." de `Inflacao Cesta vs IPCA (p.p.)` ao digitar, edite o arquivo `_Medidas.tmdl` com o Power BI fechado.
+> **Atenção:** se o Power BI apagar o formato com "p.p." de `Inflacao Cesta vs IPCA (p.p.)` ou de `Mediana vs Media (p.p.)` ao digitar, edite o arquivo `_Medidas.tmdl` com o Power BI fechado.
 
 ---
 
-## Parte 2: Visuais (3 páginas)
+## Parte 2: Visuais (4 páginas)
 
 As posições, fontes e cores abaixo são as do relatório em `powerbi/`. A página tem 1920 × 1080 px e usa só visuais nativos. Os nomes dos menus podem variar um pouco conforme a versão do Power BI.
 
@@ -73,8 +73,8 @@ Ficam em Formatar visual › Geral › Propriedades.
 | --- | --- | --- | --- | --- |
 | Faixa branca do topo | 0 | 0 | 1920 | 88 |
 | Nome do relatório | 40 | 22 | 543 | 53 |
-| Navegador de página | 584 | 21 | 617 | 67 |
-| Filtro Categoria (páginas 1 e 2) | 1495 | 12 | 247 | 72 |
+| Navegador de página | 584 | 21 | 718 | 67 |
+| Filtro Categoria (páginas 1, 2 e 4) | 1495 | 12 | 247 | 72 |
 | Filtro Ano | 1743 | 12 | 138 | 73 |
 | Título da página | 40 | 97 | 1840 | 92 |
 | Quatro cartões | 40, 506, 972 e 1438 | 203 | 442 | 148 |
@@ -92,7 +92,7 @@ A fonte é Cambria em todos os visuais. `#1F3A5F` é o azul padrão dos textos d
 | Nome do cartão | 20 pt | `#1F3A5F` |
 | Valor do cartão | 25 pt, negrito | `#1F3A5F`, ou medida de cor |
 | Legenda do cartão | 16 pt | padrão |
-| Título do gráfico | 20 pt nas páginas 2 e 3; tamanho padrão na página 1 | `#1F3A5F` |
+| Título do gráfico | 20 pt | `#1F3A5F` |
 | Eixos e rótulos | 13 pt; 11 pt se faltar espaço | padrão |
 | Filtros | nome 15 pt, itens 14 pt | `#0E1A77` e `#132E53` |
 | Rodapé | 12 pt | `#1F3A5F` |
@@ -101,7 +101,7 @@ A fonte é Cambria em todos os visuais. `#1F3A5F` é o azul padrão dos textos d
 
 #### Filtros e título
 
-1. O filtro Ano usa seleção única e está sincronizado nas três páginas. Categoria aceita várias opções e está sincronizado nas páginas 1 e 2 (Exibir › Sincronizar segmentações).
+1. O filtro Ano usa seleção única e está sincronizado nas quatro páginas. Categoria aceita várias opções e está sincronizado nas páginas 1, 2 e 4 (Exibir › Sincronizar segmentações).
 2. O título é um cartão com a medida `Titulo Pagina` da página e, em Rótulos de referência, a medida `Subtitulo Pagina`. O rótulo do valor, o fundo e a borda ficam desligados.
 3. Nos cartões de indicador, a legenda também é um rótulo de referência, com o título dele desligado.
 
@@ -257,11 +257,63 @@ Posição: X 1148, Y 362, largura 732, altura 687. Valores em 11 pt e cabeçalho
 4. Cor da fonte em “vs. média” › Valor do campo › `Cor PMP vs Media`. Desligue os totais.
 5. Título: “Fornecedores por quantidade”. Subtítulo: fx › `Subtitulo Fornecedores`.
 
+### Página 4: Média x Mediana
+
+A página responde a uma pergunta: o resultado muda se o preço médio for trocado pela mediana? A mediana é o preço do meio, e um contrato muito caro quase não a altera. No cartão do título, use `Titulo Pagina 4` e `Subtitulo Pagina 4`.
+
+#### Cartões
+
+| Nome | Valor | Legenda | Cor do valor |
+| --- | --- | --- | --- |
+| Inflação pela média | `Inflacao Acumulada` | `Leg Inflacao Cesta` | `#1F3A5F` |
+| Inflação pela mediana | `Inflacao Mediana` | `Leg Mediana` | `#1F3A5F` |
+| IPCA (média do ano) | `IPCA Acumulado` | `Leg IPCA` | `#1F3A5F` |
+| Mediana menos média | `Mediana vs Media (p.p.)` | `Leg Mediana vs Media` | `#1F3A5F` |
+
+O último cartão não usa cor pelo sinal, porque a mediana ficar acima ou abaixo da média não é bom nem ruim.
+
+#### Gráfico de linhas
+
+Posição: X 40, Y 362, largura 880, altura 687.
+
+1. **Eixo X:** só `Ano`, tipo Categórico. Por trimestre há menos compras de cada produto, e a mediana oscila mais.
+2. **Eixo Y:** `Indice de Preco`, `Indice Mediana` e `IPCA Indice`, com mínimo e máximo automáticos.
+3. **Linhas:** interpolação Reta. Média em `#1F3A5F` com 4 px, mediana em `#8A4FA8` com 4 px e IPCA em `#7C8894` com 2 px. Sem legenda e sem marcadores.
+4. **Rótulo na ponta:** Rótulos de dados › Valor › Campo, com `Rotulo Ponta Media`, `Rotulo Ponta Mediana` e `Rotulo Ponta IPCA`.
+5. **Linha do 100:** a mesma da página 1.
+6. **Filtro de ano:** Editar interações › Nenhum, do filtro Ano para este gráfico.
+7. Título: “Índice de preços pela média e pela mediana”. Subtítulo: “2022 = 100 · o filtro de ano não altera este gráfico”.
+
+A mediana é roxa porque laranja e verde já significam alta e queda no relatório.
+
+#### Barras por grupo de produto
+
+Posição: X 944, Y 362, largura 936, altura 687.
+
+1. Visual: gráfico de barras clusterizado. Eixo Y: `grupo_produto`. Eixo X: `Inflacao Acumulada` e `Inflacao Mediana`.
+2. No visual, renomeie os campos para Média e Mediana, com duplo clique em cada um.
+3. Cores fixas: Média em `#1F3A5F` e Mediana em `#8A4FA8`. Legenda ligada, no topo, em Cambria, 12 pt.
+4. Classifique por Média, decrescente. São 16 grupos.
+5. Rótulos de dados ligados, 11 pt, com 20% de espaço entre categorias, para os dois rótulos caberem. Desligue o eixo X e as linhas de grade.
+6. Título: “Inflação por grupo de produto”. Subtítulo: “Vs. 2022 · preços muito fora da curva saem antes das duas contas”.
+
+Em 2022, as barras ficam zeradas, porque é o ano-base.
+
+#### Como o título reage
+
+| Situação | O que o título diz |
+| --- | --- |
+| Média e mediana do mesmo lado do IPCA | “Pela média e pela mediana, os preços ficaram abaixo do IPCA” |
+| Uma acima e a outra abaixo | “Copa: só pela mediana os preços ficaram acima do IPCA” |
+| Ano-base | “2022 é o ano-base da comparação” |
+
+Em 2026, na categoria Copa, a média dá +16,8% e a mediana, +21,1%, com o IPCA em +19,4%. Nesse caso, a conclusão depende da conta usada.
+
 ---
 
 ## Parte 3: Conferir os números
 
-Compare o relatório com os arquivos de `dados/tratados/gabarito/`. Exemplos:
+Compare o relatório com os arquivos de `dados/tratados/gabarito/`. Os valores da mediana estão em `media_mediana_anual.csv`. Exemplos:
 
 | Contexto do visual | Medida | Valor esperado |
 |---|---|---|
@@ -272,6 +324,8 @@ Compare o relatório com os arquivos de `dados/tratados/gabarito/`. Exemplos:
 | Ano = 2025 | Efeito Preco | R$ 4.325.591 |
 | Ano Trimestre = 2026 T4 | Indice de Preco | 116,5 |
 | Ano Trimestre = 2026 T4 | IPCA Indice | 121,0 |
+| Ano = 2025 | Indice Mediana | 109,4 |
+| Ano = 2026 | Indice Mediana | 111,3 |
 
 Com Ano = 2026, todas as categorias e o galão de 20 L na página 3, os cartões devem mostrar:
 
@@ -280,6 +334,7 @@ Com Ano = 2026, todas as categorias e o galão de 20 L na página 3, os cartões
 | Visão geral | +8,5% · +19,4% · -10,8 p.p. · R$ 115,7 Mi |
 | Efeito preço | R$ 662 Mil · +0,6% · R$ 4,9 Mi (30 produtos) · -R$ 4,3 Mi (22 produtos) |
 | Detalhes do produto | R$ 9,31 · R$ 7,82 · +7,3% · 4.151.126 |
+| Média x Mediana | +8,5% · +11,3% · +19,4% · +2,7 p.p. |
 
 Se algum número não bater, os suspeitos mais comuns são: tipo de coluna errado (ex.: `sku` como número), relacionamento faltando ou Calendário não marcado como tabela de datas.
 
@@ -290,4 +345,4 @@ Se algum número não bater, os suspeitos mais comuns são: tipo de coluna errad
 1. **Arquivo → Opções → Recursos de visualização prévia** → ative **Salvar como projeto do Power BI (.pbip)**. Reinicie o Power BI se ele pedir.
 2. **Arquivo → Salvar como** → tipo **.pbip** → pasta `powerbi/`, nome `indice_inflacao_compras`.
 3. O formato PBIP salva o modelo e o relatório como arquivos de texto, que o Git consegue versionar e comparar.
-4. Depois de mudar o relatório, refaça os prints em `docs/img/`: `dashboard.png`, `efeito_preco.png` e `detalhe_produto.png`.
+4. Depois de mudar o relatório, refaça os prints em `docs/img/`: `dashboard.png`, `efeito_preco.png`, `detalhe_produto.png` e `media_mediana.png`.

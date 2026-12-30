@@ -402,8 +402,6 @@ RETURN
 Leg Inflacao Cesta =
 VAR Ano = SELECTEDVALUE ( Calendario[Ano] )
 VAR Base = [Ano Base]
-VAR Anterior =
-    CALCULATE ( [Indice de Preco], REMOVEFILTERS ( Calendario ), Calendario[Ano] = Ano - 1 )
 RETURN
     SWITCH (
         TRUE (),
@@ -411,17 +409,11 @@ RETURN
         ISBLANK ( Ano ), [Txt Periodo] & " vs. média de " & Base,
         Ano = Base, "ano-base da comparação",
         "vs. média de " & Base
-            & IF (
-                Ano - 1 <> Base && NOT ISBLANK ( Anterior ),
-                " · em " & ( Ano - 1 ) & ": " & FORMAT ( Anterior / 100 - 1, "+0.0%;-0.0%;0.0%", "pt-BR" )
-            )
     )
 
 Leg IPCA =
 VAR Ano = SELECTEDVALUE ( Calendario[Ano] )
 VAR Base = [Ano Base]
-VAR Anterior =
-    CALCULATE ( [IPCA Indice], REMOVEFILTERS ( Calendario ), Calendario[Ano] = Ano - 1 )
 RETURN
     SWITCH (
         TRUE (),
@@ -429,20 +421,11 @@ RETURN
         ISBLANK ( Ano ), [Txt Periodo] & " vs. média de " & Base,
         Ano = Base, "ano-base da comparação",
         "vs. média de " & Base
-            & IF (
-                Ano - 1 <> Base && NOT ISBLANK ( Anterior ),
-                " · em " & ( Ano - 1 ) & ": " & FORMAT ( Anterior / 100 - 1, "+0.0%;-0.0%;0.0%", "pt-BR" )
-            )
     )
 
 Leg Diferenca IPCA =
 VAR Ano = SELECTEDVALUE ( Calendario[Ano] )
-VAR Base = [Ano Base]
 VAR Atual = ROUND ( [Inflacao Cesta vs IPCA (p.p.)], 1 )
-VAR IndiceAnterior =
-    CALCULATE ( [Indice de Preco], REMOVEFILTERS ( Calendario ), Calendario[Ano] = Ano - 1 )
-VAR DiferencaAnterior =
-    CALCULATE ( [Inflacao Cesta vs IPCA (p.p.)], REMOVEFILTERS ( Calendario ), Calendario[Ano] = Ano - 1 )
 VAR Situacao =
     SWITCH ( TRUE (), Atual < 0, "abaixo do IPCA", Atual > 0, "acima do IPCA", "igual ao IPCA" )
 RETURN
@@ -450,12 +433,8 @@ RETURN
         TRUE (),
         ISBLANK ( [Indice de Preco] ), "sem compras comparáveis",
         ISBLANK ( Ano ), Situacao & " em " & [Txt Periodo],
-        Ano = Base, "ano-base da comparação",
+        Ano = [Ano Base], "ano-base da comparação",
         Situacao
-            & IF (
-                Ano - 1 <> Base && NOT ISBLANK ( IndiceAnterior ),
-                " · em " & ( Ano - 1 ) & ": " & FORMAT ( DiferencaAnterior, "+0.0;-0.0;0.0", "pt-BR" ) & " p.p."
-            )
     )
 
 // Período com dados e valor dos mesmos meses do ano anterior.
@@ -504,15 +483,12 @@ RETURN
 
 Leg Variacao de Preco =
 VAR Ano = SELECTEDVALUE ( Calendario[Ano] )
-VAR Anterior =
-    CALCULATE ( [Variacao de Preco vs Ano Anterior], REMOVEFILTERS ( Calendario ), Calendario[Ano] = Ano - 1 )
 RETURN
     SWITCH (
         TRUE (),
         ISBLANK ( Ano ), "selecione um único ano",
         ISBLANK ( [Efeito Preco] ), "sem ano anterior para comparar",
         "vs. " & ( Ano - 1 )
-            & IF ( NOT ISBLANK ( Anterior ), " · em " & ( Ano - 1 ) & ": " & FORMAT ( Anterior, "+0.0%;-0.0%;0.0%", "pt-BR" ) )
     )
 
 Leg Produtos em Alta =
@@ -734,6 +710,123 @@ RETURN
 
 
 // ---------------------------------------------------------------------
+// MÉDIA X MEDIANA (página 4)
+// Refaz o índice com a mediana no lugar do PMP, com os mesmos pesos.
+// ---------------------------------------------------------------------
+
+// Mediana do preço unitário das compras. Só no nível de produto (SKU).
+Preco Mediano =
+IF (
+    HASONEVALUE ( dim_produto[sku] ),
+    MEDIAN ( fato_compras[preco_unitario] )
+)
+
+Indice Mediana =
+VAR AnoBase = [Ano Base]
+VAR Produtos =
+    ADDCOLUMNS (
+        VALUES ( dim_produto[sku] ),
+        "@Med", [Preco Mediano],
+        "@MedBase", CALCULATE ( [Preco Mediano], REMOVEFILTERS ( Calendario ), Calendario[Ano] = AnoBase ),
+        "@Peso", [Gasto Base]
+    )
+VAR Pareados =
+    FILTER ( Produtos, NOT ISBLANK ( [@Med] ) && NOT ISBLANK ( [@MedBase] ) )
+RETURN
+    DIVIDE (
+        SUMX ( Pareados, [@Peso] * DIVIDE ( [@Med], [@MedBase] ) ),
+        SUMX ( Pareados, [@Peso] )
+    ) * 100
+
+Inflacao Mediana =
+DIVIDE ( [Indice Mediana], 100 ) - 1
+
+// Diferença entre a inflação pela mediana e pela média ponderada.
+Mediana vs Media (p.p.) =
+IF (
+    NOT ISBLANK ( [Indice Mediana] ) && NOT ISBLANK ( [Indice de Preco] ),
+    [Indice Mediana] - [Indice de Preco]
+)
+
+// Mesmo valor de Rotulo Ponta Cesta, com o nome usado na página 4.
+Rotulo Ponta Media =
+[Rotulo Ponta Cesta]
+
+// Só no último período com compra; vazio nos demais pontos da linha.
+Rotulo Ponta Mediana =
+VAR UltimaData =
+    CALCULATE ( MAX ( fato_compras[data_compra] ), REMOVEFILTERS ( Calendario ) )
+RETURN
+    IF (
+        MIN ( Calendario[Data] ) <= UltimaData && MAX ( Calendario[Data] ) >= UltimaData,
+        [Indice Mediana]
+    )
+
+// Conclusão da página 4: a média e a mediana ficam do mesmo lado do IPCA?
+Titulo Pagina 4 =
+VAR Base = [Ano Base]
+VAR Recorte = [Txt Recorte]
+VAR Prefixo =
+    SWITCH ( Recorte, "cesta", "", "seleção", "Categorias selecionadas: ", Recorte & ": " )
+VAR Pela = IF ( Recorte = "cesta", "Pela", "pela" )
+VAR So = IF ( Recorte = "cesta", "Só", "só" )
+VAR DifMedia = ROUND ( [Indice de Preco] - [IPCA Indice], 1 )
+VAR DifMediana = ROUND ( [Indice Mediana] - [IPCA Indice], 1 )
+RETURN
+    SWITCH (
+        TRUE (),
+        ISBLANK ( [Indice de Preco] ) || ISBLANK ( [Indice Mediana] ), "Sem compras comparáveis no período selecionado",
+        SELECTEDVALUE ( Calendario[Ano] ) = Base, Base & " é o ano-base da comparação",
+        ISBLANK ( [IPCA Indice] ), "IPCA ainda não disponível no período selecionado",
+        DifMedia < 0 && DifMediana < 0, Prefixo & Pela & " média e pela mediana, os preços ficaram abaixo do IPCA",
+        DifMedia > 0 && DifMediana > 0, Prefixo & Pela & " média e pela mediana, os preços ficaram acima do IPCA",
+        DifMediana > 0, Prefixo & So & " pela mediana os preços ficaram acima do IPCA",
+        DifMedia > 0, Prefixo & So & " pela média os preços ficaram acima do IPCA",
+        Prefixo & Pela & " média e pela mediana, os preços não passaram do IPCA"
+    )
+
+Subtitulo Pagina 4 =
+VAR Mascara = "+0.0%;-0.0%;0.0%"
+RETURN
+    IF (
+        NOT ISBLANK ( [Indice Mediana] ),
+        IF (
+            SELECTEDVALUE ( Calendario[Ano] ) = [Ano Base],
+            "Os outros anos são comparados com o preço de " & [Ano Base] & ".",
+            [Txt Periodo] & " vs. " & [Ano Base]
+                & ": média " & FORMAT ( [Inflacao Acumulada], Mascara, "pt-BR" )
+                & ", mediana " & FORMAT ( [Inflacao Mediana], Mascara, "pt-BR" )
+                & ", IPCA " & FORMAT ( [IPCA Acumulado], Mascara, "pt-BR" )
+                & ". A mediana é o preço do meio: um contrato muito caro quase não a altera."
+        )
+    )
+
+Leg Mediana =
+VAR Ano = SELECTEDVALUE ( Calendario[Ano] )
+VAR Base = [Ano Base]
+RETURN
+    SWITCH (
+        TRUE (),
+        ISBLANK ( [Indice Mediana] ), "sem compras comparáveis",
+        ISBLANK ( Ano ), [Txt Periodo] & " vs. mediana de " & Base,
+        Ano = Base, "ano-base da comparação",
+        "vs. mediana de " & Base
+    )
+
+Leg Mediana vs Media =
+VAR Diferenca = ROUND ( [Mediana vs Media (p.p.)], 1 )
+RETURN
+    SWITCH (
+        TRUE (),
+        ISBLANK ( [Mediana vs Media (p.p.)] ), "sem compras comparáveis",
+        SELECTEDVALUE ( Calendario[Ano] ) = [Ano Base], "ano-base da comparação",
+        Diferenca > 0, "mediana acima da média",
+        Diferenca < 0, "mediana abaixo da média",
+        "mediana igual à média"
+    )
+
+
+// ---------------------------------------------------------------------
 // COLUNA CALCULADA: Produto Curto (tabela dim_produto)
 // Encurta os nomes do catálogo para caber nos gráficos e no filtro.
 // ---------------------------------------------------------------------
@@ -778,4 +871,10 @@ RETURN
 // Efeito Preco Abs: "R$" #,##0.00
 // Desvio Ultimo Mes: +0.0%;-0.0%;0.0%
 // PMP vs Media do Produto: +0.0%;-0.0%;0.0%
+// Preco Mediano: "R$" #,##0.00
+// Indice Mediana: #,##0.0
+// Inflacao Mediana: +0.0%;-0.0%;0.0%
+// Mediana vs Media (p.p.): +0.0" p.p.";-0.0" p.p.";0.0" p.p."
+// Rotulo Ponta Media: "Média "#,##0.0
+// Rotulo Ponta Mediana: "Mediana "#,##0.0
 // ---------------------------------------------------------------------

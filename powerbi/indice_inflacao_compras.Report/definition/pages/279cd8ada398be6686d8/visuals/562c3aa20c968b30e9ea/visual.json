@@ -198,6 +198,13 @@
                   }
                 }
               }
+            },
+            "fontSize": {
+              "expr": {
+                "Literal": {
+                  "Value": "20D"
+                }
+              }
             }
           }
         }
@@ -245,7 +252,7 @@
   "filterConfig": {
     "filters": [
       {
-        "name": "0c3aff5753ca20e92848",
+        "name": "3550ae9b4727478b94cd",
         "field": {
           "Column": {
             "Expression": {
@@ -259,7 +266,7 @@
         "type": "Categorical"
       },
       {
-        "name": "086caab62c09a5c81aa5",
+        "name": "e421b480d5c7d0bc2b00",
         "field": {
           "Measure": {
             "Expression": {

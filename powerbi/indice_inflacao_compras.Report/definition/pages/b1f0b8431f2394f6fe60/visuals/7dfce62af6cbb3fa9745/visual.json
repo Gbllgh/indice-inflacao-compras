@@ -258,6 +258,48 @@
             "metadata": "_Medidas.PMP 12M",
             "highlightMatching": 1
           }
+        },
+        {
+          "properties": {
+            "fontFamily": {
+              "expr": {
+                "Literal": {
+                  "Value": "'Cambria'"
+                }
+              }
+            },
+            "fontSize": {
+              "expr": {
+                "Literal": {
+                  "Value": "13D"
+                }
+              }
+            }
+          },
+          "selector": {
+            "metadata": "_Medidas.PMP"
+          }
+        },
+        {
+          "properties": {
+            "fontFamily": {
+              "expr": {
+                "Literal": {
+                  "Value": "'Cambria'"
+                }
+              }
+            },
+            "fontSize": {
+              "expr": {
+                "Literal": {
+                  "Value": "13D"
+                }
+              }
+            }
+          },
+          "selector": {
+            "metadata": "_Medidas.PMP 12M"
+          }
         }
       ],
       "categoryAxis": [
@@ -273,7 +315,7 @@
             "fontSize": {
               "expr": {
                 "Literal": {
-                  "Value": "12D"
+                  "Value": "13D"
                 }
               }
             }
@@ -293,7 +335,7 @@
             "fontSize": {
               "expr": {
                 "Literal": {
-                  "Value": "12D"
+                  "Value": "13D"
                 }
               }
             }
@@ -444,7 +486,7 @@
         }
       },
       {
-        "name": "0fe2b8090577ad4914e2",
+        "name": "9830f8fd56750b4ddba8",
         "field": {
           "Column": {
             "Expression": {
@@ -458,7 +500,7 @@
         "type": "Categorical"
       },
       {
-        "name": "24514f5d3a8ebbba2803",
+        "name": "47f8d6f861901a06376b",
         "field": {
           "Measure": {
             "Expression": {
